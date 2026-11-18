@@ -184,7 +184,10 @@ class PlotModel(PlotModelInterface):
 
     def _title_for(self, scan: Scan) -> Optional[str]:
         """The "Set Title" label for ``scan``: its metadata value for the key, the key itself, or None when unset."""
-        return metadata_label(scan.metadata, self._title) if self._title else None
+        if not self._title:
+            return None
+        value = scan.metadata.data.get(self._title)
+        return self._title if value is None else str(value)
 
     def _scans(self) -> dict[UUID, Scan]:
         """Every scan a focused series may point at - raw or processed - in one lookup."""
