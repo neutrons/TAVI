@@ -24,6 +24,7 @@ from tavi.meta.event.event_broker import EventBroker
 from tavi.meta.event.type.model_event import (
     AddFitEvent,
     AddPlotEvent,
+    AddProcessedScanEvent,
     AddRawScanEvent,
     ApplyFilterEvent,
     ClearFilterEvent,
@@ -50,6 +51,7 @@ from tavi.meta.event.type.presenter_event import (
     SaveFitEvent,
     SaveFitSummaryEvent,
     SavePlotEvent,
+    SaveProcessedScanEvent,
     StartApplicationEvent,
 )
 
@@ -78,6 +80,7 @@ class TaviProjectModel(TaviProjectInterface):
         self._event_broker.register(SavePlotEvent, self._handle_save_plot_event)
         self._event_broker.register(SaveFitEvent, self._handle_save_fit_event)
         self._event_broker.register(SaveFitSummaryEvent, self._handle_save_fit_summary_event)
+        self._event_broker.register(SaveProcessedScanEvent, self._handle_save_processed_scan)
         self._event_broker.register(ApplyFilterEvent, self._handle_apply_filter_event)
         self._event_broker.register(ClearFilterEvent, self._handle_clear_filter_event)
 
@@ -250,6 +253,17 @@ class TaviProjectModel(TaviProjectInterface):
         """Store a group fit's summary beside the fits and list it under Fits; it has no members to merge."""
         self.tavi_data.fits[e.summary.uuid] = e.summary
         self._event_broker.publish(AddFitEvent(uuid=e.summary.uuid, friendly_name=e.summary.name, friendly_path=""))
+
+    def _handle_save_processed_scan(self, e: SaveProcessedScanEvent) -> None:
+        """Store a processed scan with not special processing required."""
+        self.tavi_data.processed_scans[e.processed_scan.uuid] = e.processed_scan
+        self._event_broker.publish(
+            AddProcessedScanEvent(
+                uuid=e.processed_scan.uuid,
+                friendly_name=e.processed_scan.tavimeta.friendly_name,
+                friendly_path=e.processed_scan.tavimeta.friendly_path,
+            )
+        )
 
     def undo_fit_member(self, fit_uuid: UUID, source_scan_uuid: UUID) -> ModelResponse:
         """Roll one member of a fit back to the state before its last save."""
