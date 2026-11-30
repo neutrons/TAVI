@@ -15,7 +15,7 @@ from tavi.library.data.scan import UUID, HistogramData, ProcessedScan
 from tavi.library.data.tavi_data import TaviData
 from tavi.meta.event.event_broker import EventBroker
 from tavi.meta.event.type.exception_event import ReportErrorEvent
-from tavi.meta.event.type.model_event import AddProcessedScanEvent
+from tavi.meta.event.type.presenter_event import SaveProcessedScanEvent
 from tavi.meta.exception.nonrecoverable.base import NonRecoverableError
 
 
@@ -51,7 +51,7 @@ class CombineModel(CombineModelInterface):
             # is reported to them rather than raised into a worker thread nothing is watching.
             return self._report_error(_message_of(error))
 
-        self._publish_add_processed_scan(processed_scan)
+        self._publish_save_processed_scan(processed_scan)
         return ModelResponse(code=ResponseCode.OK)
 
     def _build_ops(self, request: CombineRequest) -> CombineOps | Histogram:
@@ -219,14 +219,8 @@ class CombineModel(CombineModelInterface):
             columns.append(normalization)
         return columns
 
-    def _publish_add_processed_scan(self, scan: ProcessedScan | HistogramData) -> None:
-        self._event_broker.publish(
-            AddProcessedScanEvent(
-                uuid=scan.uuid,
-                friendly_name=scan.tavimeta.friendly_name,
-                friendly_path=scan.tavimeta.friendly_path,
-            )
-        )
+    def _publish_save_processed_scan(self, scan: ProcessedScan | HistogramData) -> None:
+        self._event_broker.publish(SaveProcessedScanEvent(processed_scan=scan))
 
     def _report_error(self, message: str) -> ModelResponse:
         """Surface a combination failure to the user instead of failing silently."""
