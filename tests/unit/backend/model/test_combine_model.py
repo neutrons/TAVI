@@ -19,7 +19,7 @@ from tavi.library.data.scan import (
 from tavi.library.data.tavi_data import TaviData
 from tavi.meta.event.event_broker import EventBroker
 from tavi.meta.event.type.exception_event import ReportErrorEvent
-from tavi.meta.event.type.model_event import AddProcessedScanEvent
+from tavi.meta.event.type.presenter_event import SaveProcessedScanEvent
 
 
 def make_raw_scan(uuid_val="scan-001", name="scan0001", x_vals=None, y_vals=None, monitor=None) -> RawScan:
@@ -58,9 +58,9 @@ def make_request(*scans: RawScan, **overrides) -> CombineRequest:
 
 
 @pytest.fixture
-def added():
+def saved():
     received = []
-    EventBroker().register(AddProcessedScanEvent, received.append)
+    EventBroker().register(SaveProcessedScanEvent, received.append)
     return received
 
 
@@ -76,13 +76,13 @@ def errors():
 # ---------------------------------------------------------------------------
 
 
-def test_append_registers_the_result_in_processed_scans():
+def test_append_registers_the_result_in_processed_scans(saved: list[SaveProcessedScanEvent]):
     scan = make_raw_scan()
     tavi_data = make_tavi_data(scan)
 
     CombineModel(tavi_data).combine(make_request(scan))
 
-    assert len(tavi_data.processed_scans) == 1
+    assert len(saved) == 1
 
 
 def make_map_scan(uuid_val, qh, en) -> RawScan:
@@ -138,7 +138,7 @@ def test_blank_step_reports_a_range_holding_no_values():
         edges_of(scan, start="1.2", stop="1.8")
 
 
-def test_blank_step_on_one_axis_keeps_the_typed_step_on_the_other():
+def test_blank_step_on_one_axis_keeps_the_typed_step_on_the_other(saved: list[SaveProcessedScanEvent]):
     first = make_map_scan("scan-001", [1.6499, 1.65], [0.0, 1.0])
     second = make_map_scan("scan-002", [1.7999, 1.8001], [0.0, 1.0])
     tavi_data = make_tavi_data(first, second)
@@ -157,12 +157,12 @@ def test_blank_step_on_one_axis_keeps_the_typed_step_on_the_other():
         )
     )
 
-    (stored,) = tavi_data.processed_scans.values()
+    stored = saved[0].processed_scan
     assert stored.x_centers == pytest.approx([1.6499, 1.8], abs=1e-4)
     assert stored.y_edges == pytest.approx([-0.5, 0.5, 1.5])
 
 
-def test_histogram_registers_the_map_in_processed_scans(added):
+def test_histogram_registers_the_map_in_processed_scans(saved: list[SaveProcessedScanEvent]):
     first = make_map_scan("scan-001", [1.0, 1.0], [0.0, 1.0])
     second = make_map_scan("scan-002", [2.0, 2.0], [0.0, 1.0])
     tavi_data = make_tavi_data(first, second)
@@ -182,10 +182,10 @@ def test_histogram_registers_the_map_in_processed_scans(added):
     )
 
     assert response.code is ResponseCode.OK
-    (stored,) = tavi_data.processed_scans.values()
+    stored = saved[0].processed_scan
     assert isinstance(stored, HistogramData)
     assert stored.intensity.shape == (2, 2)
-    assert [e.uuid for e in added] == [stored.uuid]
+    assert [e.processed_scan.uuid for e in saved] == [stored.uuid]
 
 
 def test_append_returns_ok():
@@ -196,53 +196,53 @@ def test_append_returns_ok():
     assert response.code is ResponseCode.OK
 
 
-def test_append_lays_two_scans_end_to_end():
+def test_append_lays_two_scans_end_to_end(saved: list[SaveProcessedScanEvent]):
     first = make_raw_scan(uuid_val="a", name="scan0001", x_vals=[1.0, 2.0], y_vals=[1.0, 2.0])
     second = make_raw_scan(uuid_val="b", name="scan0002", x_vals=[3.0, 4.0], y_vals=[3.0, 4.0])
     tavi_data = make_tavi_data(first, second)
 
     CombineModel(tavi_data).combine(make_request(first, second))
 
-    combined = next(iter(tavi_data.processed_scans.values()))
+    combined = saved[0].processed_scan
     assert combined.data.data["qh"] == [1.0, 2.0, 3.0, 4.0]
 
 
-def test_append_carries_only_the_named_columns():
+def test_append_carries_only_the_named_columns(saved: list[SaveProcessedScanEvent]):
     scan = make_raw_scan()
     tavi_data = make_tavi_data(scan)
 
     CombineModel(tavi_data).combine(make_request(scan))
 
-    combined = next(iter(tavi_data.processed_scans.values()))
+    combined = saved[0].processed_scan
     assert list(combined.data.data) == ["qh", "detector"]
 
 
-def test_append_result_is_a_processed_scan():
+def test_append_result_is_a_processed_scan(saved: list[SaveProcessedScanEvent]):
     scan = make_raw_scan()
     tavi_data = make_tavi_data(scan)
 
     CombineModel(tavi_data).combine(make_request(scan))
 
-    assert isinstance(next(iter(tavi_data.processed_scans.values())), ProcessedScan)
+    assert isinstance(saved[0].processed_scan, ProcessedScan)
 
 
-def test_append_publishes_add_processed_scan(added):
+def test_append_publishes_add_processed_scan(saved: list[SaveProcessedScanEvent]):
     scan = make_raw_scan()
     tavi_data = make_tavi_data(scan)
 
     CombineModel(tavi_data).combine(make_request(scan))
 
-    combined = next(iter(tavi_data.processed_scans.values()))
-    assert [e.uuid for e in added] == [combined.uuid]
+    combined = saved[0].processed_scan
+    assert [e.processed_scan.uuid for e in saved] == [combined.uuid]
 
 
-def test_add_processed_scan_carries_the_combined_name(added):
+def test_add_processed_scan_carries_the_combined_name(saved: list[SaveProcessedScanEvent]):
     first = make_raw_scan(uuid_val="a", name="scan0001")
     second = make_raw_scan(uuid_val="b", name="scan0002")
 
     CombineModel(make_tavi_data(first, second)).combine(make_request(first, second))
 
-    assert added[0].friendly_name == "scan0001+scan0002"
+    assert saved[0].processed_scan.tavimeta.friendly_name == "scan0001+scan0002"
 
 
 # ---------------------------------------------------------------------------
@@ -250,7 +250,7 @@ def test_add_processed_scan_carries_the_combined_name(added):
 # ---------------------------------------------------------------------------
 
 
-def test_tolerance_rebin_merges_points_within_the_tolerance():
+def test_tolerance_rebin_merges_points_within_the_tolerance(saved: list[SaveProcessedScanEvent]):
     first = make_raw_scan(uuid_val="a", x_vals=[1.0, 2.0], y_vals=[10.0, 20.0])
     second = make_raw_scan(uuid_val="b", x_vals=[1.0, 2.0], y_vals=[10.0, 20.0])
     tavi_data = make_tavi_data(first, second)
@@ -259,12 +259,12 @@ def test_tolerance_rebin_merges_points_within_the_tolerance():
         make_request(first, second, normalization="monitor", rebin_mode=RebinMode.TOLERANCE, tolerance="0.1")
     )
 
-    combined = next(iter(tavi_data.processed_scans.values()))
+    combined = saved[0].processed_scan
     assert response.code is ResponseCode.OK
     assert combined.data.data["qh"] == [1.0, 2.0]
 
 
-def test_tolerance_rebin_adds_the_normalization_column_to_the_carried_ones():
+def test_tolerance_rebin_adds_the_normalization_column_to_the_carried_ones(saved: list[SaveProcessedScanEvent]):
     scan = make_raw_scan()
     tavi_data = make_tavi_data(scan)
 
@@ -272,7 +272,7 @@ def test_tolerance_rebin_adds_the_normalization_column_to_the_carried_ones():
         make_request(scan, normalization="monitor", rebin_mode=RebinMode.TOLERANCE, tolerance="0.1")
     )
 
-    combined = next(iter(tavi_data.processed_scans.values()))
+    combined = saved[0].processed_scan
     assert "monitor" in combined.data.data
 
 
@@ -301,7 +301,7 @@ def test_tolerance_rebin_ignores_a_step_left_in_the_other_tab():
 # ---------------------------------------------------------------------------
 
 
-def test_equal_step_rebin_bins_onto_the_requested_grid():
+def test_equal_step_rebin_bins_onto_the_requested_grid(saved: list[SaveProcessedScanEvent]):
     scan = make_raw_scan(x_vals=[0.1, 0.2, 1.1], y_vals=[10.0, 20.0, 30.0])
     tavi_data = make_tavi_data(scan)
 
@@ -316,12 +316,12 @@ def test_equal_step_rebin_bins_onto_the_requested_grid():
         )
     )
 
-    combined = next(iter(tavi_data.processed_scans.values()))
+    combined = saved[0].processed_scan
     assert response.code is ResponseCode.OK
     assert len(combined.data.data["qh"]) == 2
 
 
-def test_equal_step_rebin_reads_the_grid_off_the_data_when_the_edges_are_blank():
+def test_equal_step_rebin_reads_the_grid_off_the_data_when_the_edges_are_blank(saved: list[SaveProcessedScanEvent]):
     scan = make_raw_scan(x_vals=[0.1, 0.2, 1.1], y_vals=[10.0, 20.0, 30.0])
     tavi_data = make_tavi_data(scan)
 
@@ -330,7 +330,7 @@ def test_equal_step_rebin_reads_the_grid_off_the_data_when_the_edges_are_blank()
     )
 
     assert response.code is ResponseCode.OK
-    assert tavi_data.processed_scans
+    assert saved
 
 
 def test_equal_step_rebin_ignores_a_tolerance_left_in_the_other_tab():
@@ -350,12 +350,12 @@ def test_equal_step_rebin_ignores_a_tolerance_left_in_the_other_tab():
     assert response.code is ResponseCode.OK
 
 
-def test_multiplication_scales_the_normalized_counts():
+def test_multiplication_scales_the_normalized_counts(saved: list[SaveProcessedScanEvent]):
     scan = make_raw_scan(x_vals=[1.0], y_vals=[10.0], monitor=[2.0])
     tavi_data = make_tavi_data(scan)
     plain = CombineModel(tavi_data)
     plain.combine(make_request(scan, normalization="monitor", rebin_mode=RebinMode.TOLERANCE, tolerance="0.1"))
-    unscaled = next(iter(tavi_data.processed_scans.values())).data.data["detector"][0]
+    unscaled = saved[0].processed_scan.data.data["detector"][0]
 
     scaled_data = make_tavi_data(scan)
     CombineModel(scaled_data).combine(
@@ -368,7 +368,7 @@ def test_multiplication_scales_the_normalized_counts():
         )
     )
 
-    scaled = next(iter(scaled_data.processed_scans.values())).data.data["detector"][0]
+    scaled = saved[1].processed_scan.data.data["detector"][0]
     assert scaled == pytest.approx(unscaled * 10)
 
 
@@ -462,9 +462,9 @@ def test_a_failure_registers_nothing():
     assert tavi_data.processed_scans == {}
 
 
-def test_a_failure_publishes_no_add_processed_scan(added):
+def test_a_failure_publishes_no_add_processed_scan(saved: list[SaveProcessedScanEvent]):
     scan = make_raw_scan()
 
     CombineModel(make_tavi_data(scan)).combine(make_request(scan, y_axis="made_up"))
 
-    assert added == []
+    assert saved == []

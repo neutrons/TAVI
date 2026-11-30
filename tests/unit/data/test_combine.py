@@ -130,15 +130,16 @@ def test_combine_accepts_a_single_scan():
 # --- storing ----------------------------------------------------------------------------
 
 
-def test_exec_registers_the_result_in_processed_scans():
+def test_exec_does_not_touch_processed_scans():
     """Combining is how a derived scan comes to exist in a project, so exec stores as well as returns."""
     scan = make_countable_scan()
     tavi_data = make_tavi_data(scan)
 
     combined = CombineOps(tavi_data, [scan.uuid], COLUMNS, norm="monitor", tol=0.5).exec()
 
-    assert tavi_data.processed_scans[combined.uuid] is combined
-    assert tavi_data.fetch_by_uuid(combined.uuid) is combined
+    assert combined.uuid not in tavi_data.processed_scans
+    with pytest.raises(KeyError):
+        tavi_data.fetch_by_uuid(combined.uuid)
 
 
 def test_exec_leaves_the_raw_scans_alone():
@@ -152,7 +153,7 @@ def test_exec_leaves_the_raw_scans_alone():
     assert scan.data.qh == [1.0, 1.4, 2.1]
 
 
-def test_two_combines_of_the_same_scans_are_stored_side_by_side():
+def test_two_combines_of_the_same_scans_have_different_uuid():
     """Each result carries a fresh uuid, so a second normalization of one scan never overwrites the first."""
     scan = make_countable_scan()
     tavi_data = make_tavi_data(scan)
@@ -161,20 +162,6 @@ def test_two_combines_of_the_same_scans_are_stored_side_by_side():
     twice = CombineOps(tavi_data, [scan.uuid], COLUMNS, norm="monitor", step=1.0).exec()
 
     assert once.uuid != twice.uuid
-    assert set(tavi_data.processed_scans) == {once.uuid, twice.uuid}
-
-
-def test_register_stores_a_scan_without_recombining():
-    """The store write is its own method, so a caller already holding a result can file it directly."""
-    scan = make_countable_scan()
-    tavi_data = make_tavi_data(scan)
-    op = CombineOps(tavi_data, [scan.uuid], COLUMNS, norm="monitor", tol=0.5)
-    combined = op.exec()
-    tavi_data.processed_scans.clear()
-
-    op.register(combined)
-
-    assert tavi_data.processed_scans == {combined.uuid: combined}
 
 
 def test_validate_on_its_own_stores_nothing():
