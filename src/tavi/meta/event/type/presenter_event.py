@@ -153,6 +153,18 @@ class SaveFitSummaryEvent(Event):
     summary: FitSummary
 
 
+class SaveProcessedScanEvent(Event):
+    """
+    Request to save a scan after processing.
+
+    Published by ``CombineModel.combine``, ``TaviProjectModel`` stores it in
+    ``TaviData.processed_scans`` and announces it with ``AddProcessedScanEvent``,
+    so it is listed under Processed Scans
+    """
+
+    processed_scan: ProcessedScan | HistogramData
+
+
 class FocusPlotEvent(Event):
     """
     Add plots to the focus. Like every ``Focus*`` event this only adds - see ``ClearFocusEvent``.
