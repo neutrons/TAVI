@@ -255,7 +255,7 @@ class TaviProjectModel(TaviProjectInterface):
         self._event_broker.publish(AddFitEvent(uuid=e.summary.uuid, friendly_name=e.summary.name, friendly_path=""))
 
     def _handle_save_processed_scan(self, e: SaveProcessedScanEvent) -> None:
-        """Store a processed scan with not special processing required."""
+        """Store a processed scan with no secondary processing required on save."""
         self.tavi_data.processed_scans[e.processed_scan.uuid] = e.processed_scan
         self._event_broker.publish(
             AddProcessedScanEvent(
