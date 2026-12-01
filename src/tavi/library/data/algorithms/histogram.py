@@ -114,18 +114,7 @@ class Histogram:
         columns = appended.data.data
         x, y, z, norm = (np.asarray(columns[name], dtype=float) for name in self.columns)
         histogram = self._bin(appended, x, y, z, np.sqrt(z), norm)
-        self.register(histogram)
         return histogram
-
-    def register(self, histogram: HistogramData) -> None:
-        """
-        Write an intensity map into ``tavi_data.processed_scans`` under its own uuid.
-
-        Kept apart from ``exec`` so that the store write has one named place: a caller
-        holding a map this op produced earlier - one rebuilt from a project file, say -
-        can register it without re-running the binning.
-        """
-        self.tavi_data.processed_scans[histogram.uuid] = histogram
 
     def _bin(
         self,

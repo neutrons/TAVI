@@ -33,7 +33,7 @@ class AddProcessedScanEvent(Event):
     """
     Indicates a new ProcessedScan - a combination of raw scans - has been added to the Project.
 
-    Published by ``CombineModel`` once the combination is registered in ``TaviData.processed_scans``.
+    Published by ``CombineModel`` once the combination is created.
     Mirrors ``AddPlotEvent``: the uuid and the name to list it under, never the scan itself.
     """
 

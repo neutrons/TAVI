@@ -223,7 +223,7 @@ Event lexicon
      - ``RecomputeFitEvent``
    * - Save
      - Write X into the project (``TaviData``).
-     - ``SavePlotEvent``, ``SaveFitEvent``, ``SaveFitSummaryEvent``
+     - ``SavePlotEvent``, ``SaveFitEvent``, ``SaveFitSummaryEvent``, ``SaveProcessedScanEvent``
    * - Add / Remove
      - Announce that X has entered or left the project. A raw scan is also
        added when it starts passing the applied filters again, after a
@@ -404,7 +404,11 @@ Event catalog
      - ``GroupFitModel``
      - ``TaviProjectModel``
      - Write a group fit's summary (a fitted parameter vs a column's average) into ``TaviData.fits``
-   * - ``AddRawScanEvent``, ``AddPlotEvent``, ``AddFitEvent``
+   * - ``SaveProcessedScanEvent``
+     - ``CombineModel``
+     - ``TaviProjectModel``
+     - Write a processed scan into ``TaviData.processed_scans``
+   * - ``AddRawScanEvent``, ``AddPlotEvent``, ``AddFitEvent``, ``AddProcessedScanEvent``
      - ``TaviProjectModel``
      - ``ProjectPresenter``
      - Item entered the project

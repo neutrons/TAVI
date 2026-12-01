@@ -143,8 +143,8 @@ CombineOps
 
 .. class:: CombineOps(tavi_data: TaviData, uuids: Sequence[UUID], columns: Sequence[str], norm: str = "", tol: Optional[float] = None, step: Optional[float] = None, start: Optional[float] = None, finish: Optional[float] = None, multiplication: float = 1.0)
 
-   Combine one or more raw scans into a single ``ProcessedScan``, registered in
-   ``tavi_data.processed_scans``. Lives in ``tavi.library.data.combine``.
+   Combine one or more raw scans into a single ``ProcessedScan``.
+   Lives in ``tavi.library.data.combine``.
 
    Which combination is run is read off the parameters rather than named, so a
    caller describes the result it wants instead of picking a class:
@@ -233,23 +233,13 @@ CombineOps
 
    .. method:: exec() -> ProcessedScan
 
-      Calls ``validate()``, runs the delegate, hands the result to
-      ``register()`` and returns it. A refused combination stores nothing.
+      Calls ``validate()``, runs the delegate,
+      and returns it. A refused combination stores nothing.
 
       :returns: The delegate's ``ProcessedScan`` unaltered — its columns, its
          ``error`` column where a rebin computed one, its
          ``prov.contributing_scans`` and its friendly name.
       :rtype: ProcessedScan
-
-   .. method:: register(processed_scan: ProcessedScan) -> None
-
-      Write a combined scan into ``tavi_data.processed_scans`` under its own
-      uuid. The one place the store is written, split out of ``exec`` so a
-      caller holding a scan this op produced earlier — one rebuilt from a
-      project file, say — can register it without re-running the combination.
-
-      :param processed_scan: The scan to store.
-      :type processed_scan: ProcessedScan
 
 CombineModel
 ------------
@@ -289,9 +279,8 @@ CombineModel
           returned as ``ModelResponse(ERROR, message)`` rather than raised
           into a worker thread nothing is watching.
       * - Success
-        - ``CombineOps.exec`` has already registered the result in
-          ``tavi_data.processed_scans``; the model publishes
-          ``AddProcessedScanEvent(uuid, friendly_name, friendly_path)``.
+        - ``CombineOps.exec`` the model publishes
+          ``SaveProcessedScanEvent(processed_scan)``.
 
    .. code-block:: python
 
@@ -333,6 +322,7 @@ the view works in scan **names**, the model in **uuids**.
         participant Panel as CombinePresenter
         participant Model as CombineModel
         participant Ops as CombineOps
+        participant Project as ProjectModel
 
         User->>Tree: select raw scans
         Tree->>Broker: publish FocusEvent(ids)
@@ -343,8 +333,10 @@ the view works in scan **names**, the model in **uuids**.
         User->>Panel: Combine
         Panel->>Model: combine(CombineRequest)
         Model->>Ops: exec()
-        Ops-->>Model: ProcessedScan, registered in TaviData
-        Model->>Broker: publish AddProcessedScanEvent
+        Ops-->>Model: ProcessedScan
+        Model->>Broker: publish SaveProcessedScanEvent
+        Broker-->>Project: receive and save ProcessedScan
+        Project->>Broker: publish AddProcessedScanEvent
         Broker-->>Tree: AddProcessedScanEvent
         Tree->>Tree: add_combined() — a row under /Combined
         User->>Tree: select the Combined row
@@ -401,23 +393,7 @@ Producing is not storing
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
 ``exec`` returns a ``ProcessedScan`` and registers it nowhere. An operation only
-ever reads the pool it was handed, because the model layer owns ``TaviData``. A
-``ProcessedScan`` may itself be an origin for the next combination, which is why
-uuids resolve through ``fetch_by_uuid`` rather than against ``raw_scans`` alone.
-
-``CombineOps`` is the one exception, and deliberately so. It is not another
-primitive but the entry point a caller reaches for when it wants a combined scan
-to *exist* in the project, and the rule above is what had left
-``TaviData.processed_scans`` written by nobody: every op returned a scan and
-every caller dropped it. Pushing the write into the one operation whose whole
-purpose is to produce a stored result keeps that store from depending on each
-caller remembering, while the primitives it delegates to stay pure and
-separately testable. The write itself lives in ``register()`` rather than inline
-in ``exec``, so that producing and storing stay separable even here: ``exec`` is
-``validate`` + delegate + ``register``, and a caller that already holds a
-combined scan can store it without recomputing it. Announcing the new scan
-remains the model layer's job — ``CombineOps`` writes the dict, it publishes no
-event.
+ever reads the pool it was handed, because the model layer owns ``TaviData``.
 
 A separate exception, on a different axis: the rebinning operations
 ``EqualStepRebinOps`` and ``ToleranceRebinOps`` reduce each bin by summing raw

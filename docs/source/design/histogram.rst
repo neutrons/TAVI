@@ -55,10 +55,7 @@ Overview
 arrays, computes each point's error as ``sqrt(z)``, and bins them. The result is
 a fresh scan in its own right: it keeps the append's new uuid, its
 ``prov.contributing_scans`` and its ``+``-joined friendly name (suffixed
-``_hist_norm<column>``, plus ``x<multiplication>`` when that is not 1). Like
-``CombineOps``, ``exec()`` then **registers** it in ``TaviData.processed_scans``
-through ``register()`` — kept separate so a map rebuilt elsewhere can be stored
-without re-binning — and returns it as well.
+``_hist_norm<column>``, plus ``x<multiplication>`` when that is not 1).
 
 .. mermaid::
 
