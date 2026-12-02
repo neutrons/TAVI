@@ -275,10 +275,10 @@ CombineModel
    than one handle into it, because a combination resolves its origins across
    every store and writes its result back into one.
 
-   ``CombineModel`` holds no combining logic. Its single call,
-   ``combine(request)``, parses the request into a ``CombineRecipe`` and runs
-   ``ops_for(tavi_data, recipe)`` — the same entry point a stored result's
-   recipe is rerun through:
+   ``CombineModel`` holds no combining logic, and its request arrives already
+   validated. Its single call, ``combine(request)``, turns the request into a
+   ``CombineRecipe`` and runs ``ops_for(tavi_data, recipe)`` — the same entry
+   point a stored result's recipe is rerun through:
 
    .. list-table::
       :header-rows: 1
@@ -288,25 +288,21 @@ CombineModel
         - What happens
       * - Columns
         - ``[x_axis, y_axis]``, then the normalization column if it names a
-          third one. The first two become the result's ``default_axis``, and
-          the append drops every column not listed — so a ``norm`` left out
-          would be gone before a rebin could weigh by it.
-      * - Normalization
-        - ``Optional[Normalization]``, already typed: the view's
-          multiplication field only accepts a number, and Combine stays
-          disabled until it holds one. ``None`` is no normalization, which an
-          append requires and a rebin refuses.
-      * - Numbers
-        - The request carries the bin settings as the text the user typed.
-          ``rebin_mode`` decides which are read: a ``tolerance``, or a
-          ``step`` with optional ``start``/``finish``. A value left in the
-          other mode's fields is never parsed, so it cannot reach
-          ``CombineOps`` as a second mode.
+          third one; a histogram always takes ``[x, y, z, norm]``. The first
+          two become the result's ``default_axis``, and the append drops every
+          column not listed — so a ``norm`` left out would be gone before a
+          rebin could weigh by it.
+      * - Settings
+        - The 1D modes' settings are recorded exactly as asked for. A
+          histogram's ``HistogramGridRequest`` is resolved against the data:
+          each axis's ``AxisGrid`` (Start/Stop/Step, any of them blank) becomes
+          the edges ``HistogramSettings`` keeps.
       * - Failure
-        - Every ``ValueError``/``KeyError`` the ops raise describes what the
-          user asked for, so each is published as a ``ReportErrorEvent`` and
-          returned as ``ModelResponse(ERROR, message)`` rather than raised
-          into a worker thread nothing is watching.
+        - What only the data can refuse — a column no origin carries, a grid
+          range holding none of the points — is raised by the ops, published
+          as a ``ReportErrorEvent`` and returned as
+          ``ModelResponse(ERROR, message)`` rather than raised into a worker
+          thread nothing is watching.
       * - Success
         - ``CombineOps.exec`` the model publishes
           ``SaveProcessedScanEvent(processed_scan)``.
@@ -318,22 +314,46 @@ CombineModel
                source_scan_uuids=[scan_a.uuid, scan_b.uuid],
                x_axis="qh",
                y_axis="detector",
-               normalization=Normalization(column="monitor", value=10000),
-               rebin_mode=RebinMode.EQUAL_STEP,
-               step="0.02",
-               start="0",
-               finish="2",
+               settings=EqualStepSettings(
+                   step=0.02, start=0, finish=2, normalization=Normalization(column="monitor", value=10000)
+               ),
            )
        )
 
    ``CombineRequest`` (``tavi.library.data.combine_request``) is the request
-   itself — what the user asked for, as they expressed it. It lives beside
-   ``CombineOps`` rather than in its module because it belongs to the GUI path
-   alone: ``CombineOps`` takes numbers, and only the model parses the request's
-   bin text into them. It subscribes to nothing:
-   running a combination is a request exactly one model answers, so it is a
-   direct call through the proxy, and the result is broadcast as an event. See
+   itself: the origins, the axes, and ``settings`` — one model per mode, chosen
+   by its ``RebinMode`` tag like the recipe's. Tolerance, equal-step and append
+   reuse the recipe's own settings models, because they are asked for exactly
+   as they are recorded; only a histogram has a request form of its own,
+   ``HistogramGridRequest``. It subscribes to nothing: running a combination is
+   a request exactly one model answers, so it is a direct call through the
+   proxy, and the result is broadcast as an event. See
    :doc:`/guides/event_broker`.
+
+   Every rule that needs no data is a pydantic constraint, checked as the
+   request is built — a recipe read from disk is held to the same ones:
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 40 60
+
+      * - Field
+        - Rule
+      * - ``source_scan_uuids``
+        - at least one
+      * - ``x_axis``, ``y_axis``, ``z_axis``, ``columns``
+        - ``ColumnName``: trimmed, not blank
+      * - ``tol``, ``step``, ``AxisGrid.step``
+        - ``PositiveFloat``: greater than 0, finite
+      * - ``start``/``finish``, ``AxisGrid.start``/``stop``
+        - ``FiniteFloat`` or ``None``; when both are given, the upper lies
+          above the lower
+      * - a rebin's ``normalization``
+        - ``Weighting``: a trimmed, non-blank column and a positive, finite
+          multiplication. A raw scan's ``Normalization`` is unconstrained,
+          since a loader's preset may be blank or zero.
+      * - ``HistogramSettings`` edges
+        - at least two, strictly increasing
 
 From the Combine tab
 ~~~~~~~~~~~~~~~~~~~~
@@ -360,6 +380,7 @@ the view works in scan **names**, the model in **uuids**.
         User->>Panel: Add Scans
         Note over Panel: stages the focused scans,<br/>the view lists their names
         User->>Panel: Combine
+        Note over Panel: builds the visible tab's settings<br/>and the CombineRequest;<br/>pydantic refusal → ReportErrorEvent
         Panel->>Model: combine(CombineRequest)
         Model->>Ops: exec()
         Ops-->>Model: ProcessedScan
@@ -389,12 +410,20 @@ naming unresolvable data. The axis fields are re-seeded from each focused scan's
 ``tavimeta.default_axis``, as the plotter's are, so the panel cannot be left
 naming the previous experiment's columns.
 
-**Append** sends ``RebinMode.NONE`` with ``normalization=None``. The panel's
-Normalization and Multiplication fields describe a rebin's weighting, and the
-model refuses a weighting an append cannot honour rather than dropping it — so
-the presenter does not offer it one. **Combine** sends
-``Normalization(column, multiplication)``, or ``None`` when the column is blank. The default
-normalization is ``mcu``.
+**Append** sends ``AppendSettings()``, which has no field for a weighting, so
+the panel's Normalization and Multiplication are not sent with it. **Combine**
+sends the settings of the visible tab only, built from its fields, so a value
+left on another tab can neither fail validation nor reach the combination. The
+default normalization is ``mcu``.
+
+Every number field accepts only a number (a ``QDoubleValidator`` in the C
+locale) and reads back as a ``float``, or ``None`` when blank. Combine stays
+disabled while the multiplication, or any field on the visible tab, holds a
+half-typed number such as ``1e``. A value pydantic refuses — a step of 0, a
+Stop below its Start, a blank required step or normalization column — raises
+``ValidationError`` as the presenter builds the request; the presenter reports
+it as a ``ReportErrorEvent``, one ``field: reason`` line per refused value, and
+never calls the model.
 
 Key Design Decisions
 --------------------

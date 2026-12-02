@@ -43,7 +43,7 @@ def make_histogram(uuid_val="hist-001", name="scan1+scan2_hist_normmonitor") -> 
         recipe=CombineRecipe(
             sources=[],
             columns=[],
-            settings=HistogramSettings(x_edges=[], y_edges=[], normalization=Normalization(column="monitor")),
+            settings=HistogramSettings(x_edges=[0.5, 1.5, 2.5], y_edges=[-0.5, 0.5, 1.5], normalization=Normalization(column="monitor")),
         ),
         norm_sums=np.ones((2, 2)),
     )

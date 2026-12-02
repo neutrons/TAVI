@@ -1,8 +1,9 @@
 """The inputs a combination was run with, recorded on its result so it can be reproduced."""
 
-from typing import Optional, Sequence
+import math
+from typing import Annotated, Optional, Sequence
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from tavi.library.data.enum.rebin_mode import RebinMode
 from tavi.library.data.enum.scan_dimension import ScanDimension
@@ -10,31 +11,61 @@ from tavi.library.data.enum_union import check_own_tag, enum_tagged_union
 from tavi.library.data.identifier import UUID
 from tavi.library.data.normalization import Normalization
 
+#: A number that has to be usable as a bin coordinate.
+FiniteFloat = Annotated[float, Field(allow_inf_nan=False)]
+#: A bin width, tolerance or scale: NaN would pass a bare positivity check and poison every bin.
+PositiveFloat = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+#: A column name as typed, with surrounding whitespace dropped and blank refused.
+ColumnName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
-class _Settings(BaseModel):
+
+def _weighting(normalization: Normalization) -> Normalization:
+    """A rebin's normalization: a column to weigh by and a positive, finite scale."""
+    column = normalization.column.strip()
+    if not column:
+        raise ValueError("Binning data require a normalization column, either mcu or time.")
+    if not math.isfinite(normalization.value) or normalization.value <= 0:
+        raise ValueError(f"Multiplication must be a positive, finite number, got {normalization.value!r}.")
+    return normalization.model_copy(update={"column": column})
+
+
+#: The ``Normalization`` a rebin weighs by. A raw scan's preset may be blank or zero; a rebin's may not.
+Weighting = Annotated[Normalization, AfterValidator(_weighting)]
+
+
+def check_ordered(start: Optional[float], stop: Optional[float], start_label: str, stop_label: str) -> None:
+    """Refuse a pair of outer edges whose upper does not lie above its lower; either left out is fine."""
+    if start is not None and stop is not None and stop <= start:
+        raise ValueError(
+            f"{stop_label} must be greater than {start_label}, got {start_label.lower()}={start!r}, "
+            f"{stop_label.lower()}={stop!r}."
+        )
+
+
+class ModeSettings(BaseModel):
     """A combination mode's settings, each class fixed to its own ``mode``."""
 
     @model_validator(mode="after")
-    def _mode_is_own(self) -> "_Settings":
+    def _mode_is_own(self) -> "ModeSettings":
         check_own_tag(self, "mode")
         return self
 
 
-class AppendSettings(_Settings):
+class AppendSettings(ModeSettings):
     """Lay the origins end to end, unweighted."""
 
     mode: RebinMode = Field(default=RebinMode.NONE, frozen=True)
 
 
-class ToleranceSettings(_Settings):
+class ToleranceSettings(ModeSettings):
     """Merge the appended points that agree along the first column to within ``tol``, weighted by ``normalization``."""
 
     mode: RebinMode = Field(default=RebinMode.TOLERANCE, frozen=True)
-    tol: float
-    normalization: Normalization
+    tol: PositiveFloat
+    normalization: Weighting
 
 
-class EqualStepSettings(_Settings):
+class EqualStepSettings(ModeSettings):
     """
     Bin the appended points along the first column into bins of width ``step``, weighted by ``normalization``.
 
@@ -43,13 +74,18 @@ class EqualStepSettings(_Settings):
     """
 
     mode: RebinMode = Field(default=RebinMode.EQUAL_STEP, frozen=True)
-    step: float
-    start: Optional[float] = None
-    finish: Optional[float] = None
-    normalization: Normalization
+    step: PositiveFloat
+    start: Optional[FiniteFloat] = None
+    finish: Optional[FiniteFloat] = None
+    normalization: Weighting
+
+    @model_validator(mode="after")
+    def _edges_are_ordered(self) -> "EqualStepSettings":
+        check_ordered(self.start, self.finish, "Start", "Stop")
+        return self
 
 
-class HistogramSettings(_Settings):
+class HistogramSettings(ModeSettings):
     """
     Bin the appended points over the first two columns into a 2D map, weighted by ``normalization``.
 
@@ -58,9 +94,17 @@ class HistogramSettings(_Settings):
     """
 
     mode: RebinMode = Field(default=RebinMode.HISTOGRAM, frozen=True)
-    x_edges: list[float]
-    y_edges: list[float]
-    normalization: Normalization
+    x_edges: list[FiniteFloat]
+    y_edges: list[FiniteFloat]
+    normalization: Weighting
+
+    @field_validator("x_edges", "y_edges")
+    @classmethod
+    def _edges_bound_bins(cls, edges: list[float]) -> list[float]:
+        """Refuse edges that bound no bin, or bins of no width."""
+        if len(edges) < 2 or any(high <= low for low, high in zip(edges, edges[1:])):
+            raise ValueError(f"Histogram edges must be at least two strictly increasing values, got {edges}.")
+        return edges
 
 
 CombineSettings = enum_tagged_union(
@@ -100,7 +144,7 @@ class CombineRecipe(BaseModel):
     """
 
     sources: list[CombineSource]
-    columns: list[str]
+    columns: list[ColumnName]
     settings: CombineSettings
     # Background subtraction is not implemented yet; until it is, this is always None.
     background: Optional[UUID] = None

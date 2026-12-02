@@ -1,17 +1,22 @@
 """Presenter for the combine panel."""
 
-from typing import Optional
+from typing import Callable
+
+from pydantic import ValidationError
 
 from tavi.backend.model.interface.combine_model_interface import CombineModelInterface
 from tavi.frontend.presenter.abstract_presenter import AbstractPresenter
 from tavi.frontend.view.combine_view import CombineView
-from tavi.library.data.combine_request import CombineRequest
+from tavi.library.data.combine_recipe import AppendSettings, EqualStepSettings, ModeSettings, ToleranceSettings
+from tavi.library.data.combine_request import AxisGrid, CombineRequest, HistogramGridRequest
 from tavi.library.data.enum.rebin_mode import RebinMode
 from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import UUID
 from tavi.meta.event.event_broker import EventBroker
+from tavi.meta.event.type.exception_event import ReportErrorEvent
 from tavi.meta.event.type.model_event import RemoveRawScanEvent
 from tavi.meta.event.type.presenter_event import ClearFocusEvent, FocusRawScanEvent
+from tavi.meta.exception.nonrecoverable.base import NonRecoverableError
 
 
 class CombinePresenter(AbstractPresenter):
@@ -77,36 +82,54 @@ class CombinePresenter(AbstractPresenter):
 
     def handle_append_clicked(self) -> None:
         """Lay the staged scans end to end, with no rebin."""
-        # An append applies no weighting - the model refuses a normalization it has no way to
-        # honour - so the fields that describe one are not sent with it.
-        self._combine(RebinMode.NONE, normalization=None)
+        # An append applies no weighting, so the panel's normalization and scale are not sent with it.
+        self._combine(AppendSettings)
 
     def handle_combine_clicked(self) -> None:
         """Combine the staged scans with the rebin the panel's visible tab describes."""
-        column = self._view.normalization().strip()
-        # Blank is no normalization; the model reports the rebins that need one.
-        normalization = Normalization(column=column, value=self._view.multiplication()) if column else None
-        self._combine(self._view.rebin_mode(), normalization=normalization)
+        self._combine(self._visible_tab_settings)
 
-    def _combine(self, mode: RebinMode, normalization: Optional[Normalization]) -> None:
-        """Ask the model for the combination the panel describes; it reports anything unusable itself."""
-        self._model.combine(
-            CombineRequest(
+    def _visible_tab_settings(self) -> ModeSettings:
+        """The settings the visible tab describes - only its fields, so another tab's leftovers are never sent."""
+        view = self._view
+        normalization = Normalization(column=view.normalization(), value=view.multiplication())
+        mode = view.rebin_mode()
+        if mode is RebinMode.TOLERANCE:
+            return ToleranceSettings(tol=view.rebin_tolerance(), normalization=normalization)
+        if mode is RebinMode.EQUAL_STEP:
+            return EqualStepSettings(
+                step=view.rebin_step(), start=view.rebin_start(), finish=view.rebin_stop(), normalization=normalization
+            )
+        return HistogramGridRequest(
+            z_axis=view.histogram_z_axis(),
+            normalization=normalization,
+            x=AxisGrid(start=view.histogram_x_start(), stop=view.histogram_x_stop(), step=view.histogram_x_step()),
+            y=AxisGrid(start=view.histogram_y_start(), stop=view.histogram_y_stop(), step=view.histogram_y_step()),
+        )
+
+    def _combine(self, settings: Callable[[], ModeSettings]) -> None:
+        """Build the request the panel describes and ask the model to run it; a request pydantic refuses is reported."""
+        try:
+            request = CombineRequest(
                 source_scan_uuids=list(self._staged),
                 x_axis=self._view.x_axis(),
                 y_axis=self._view.y_axis(),
-                normalization=normalization,
-                rebin_mode=mode,
-                tolerance=self._view.rebin_tolerance(),
-                step=self._view.rebin_step(),
-                start=self._view.rebin_start(),
-                finish=self._view.rebin_stop(),
-                z_axis=self._view.histogram_z_axis(),
-                x_start=self._view.histogram_x_start(),
-                x_stop=self._view.histogram_x_stop(),
-                x_step=self._view.histogram_x_step(),
-                y_start=self._view.histogram_y_start(),
-                y_stop=self._view.histogram_y_stop(),
-                y_step=self._view.histogram_y_step(),
+                settings=settings(),
             )
-        )
+        except ValidationError as error:
+            # Refused as it is built, before the model sees it, so the presenter is the one left
+            # to tell the user rather than letting it escape into the Qt slot.
+            self._event_broker.publish(ReportErrorEvent(error=NonRecoverableError(validation_message(error), "")))
+            return
+        self._model.combine(request)
+
+
+def validation_message(error: ValidationError) -> str:
+    """One line per refused value, naming the field it was typed in."""
+    lines = []
+    for detail in error.errors():
+        # the union tag (e.g. "equal_step") is how pydantic got there, not a field the user typed in.
+        field = ".".join(str(part) for part in detail["loc"] if str(part) not in set(RebinMode))
+        message = detail["msg"].removeprefix("Value error, ")
+        lines.append(f"{field}: {message}" if field else message)
+    return "\n".join(lines)

@@ -6,10 +6,13 @@ import pytest
 
 from tavi.frontend.presenter.combine_presenter import CombinePresenter
 from tavi.frontend.view.combine_view import CombineView
+from tavi.library.data.combine_recipe import AppendSettings, EqualStepSettings, ToleranceSettings
+from tavi.library.data.combine_request import AxisGrid, HistogramGridRequest
 from tavi.library.data.enum.rebin_mode import RebinMode
 from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import UUID, Provenance, RawScan, ScanData, ScanMetadata, TaviMetadata
 from tavi.meta.event.event_broker import EventBroker
+from tavi.meta.event.type.exception_event import ReportErrorEvent
 from tavi.meta.event.type.model_event import RemoveRawScanEvent
 from tavi.meta.event.type.presenter_event import ClearFocusEvent, FocusRawScanEvent
 
@@ -211,7 +214,7 @@ def test_append_sends_no_rebin(presenter, model):
 
 
 def test_append_sends_no_normalization_or_scale(presenter, model):
-    """An append applies no weighting, and the model refuses one it cannot honour."""
+    """An append applies no weighting, so its settings have nowhere to carry one."""
     focus(make_scan("a", "scan0001"))
     presenter._view.add_scans_btn.click()
     presenter._view.normalization_combo.setEditText("mcu")
@@ -219,8 +222,7 @@ def test_append_sends_no_normalization_or_scale(presenter, model):
 
     presenter._view.append_btn.click()
 
-    request = last_request(model)
-    assert request.normalization is None
+    assert last_request(model).settings == AppendSettings()
 
 
 def test_append_sends_the_axis_fields(presenter, model):
@@ -250,9 +252,9 @@ def test_combine_sends_the_equal_step_tab(presenter, model):
 
     presenter._view.combine_btn.click()
 
-    request = last_request(model)
-    assert request.rebin_mode is RebinMode.EQUAL_STEP
-    assert (request.start, request.finish, request.step) == ("-1", "3", "0.1")
+    assert last_request(model).settings == EqualStepSettings(
+        step=0.1, start=-1, finish=3, normalization=Normalization(column="mcu")
+    )
 
 
 def test_combine_sends_the_tolerance_tab(presenter, model):
@@ -263,9 +265,38 @@ def test_combine_sends_the_tolerance_tab(presenter, model):
 
     presenter._view.combine_btn.click()
 
-    request = last_request(model)
-    assert request.rebin_mode is RebinMode.TOLERANCE
-    assert request.tolerance == "0.005"
+    assert last_request(model).settings == ToleranceSettings(tol=0.005, normalization=Normalization(column="mcu"))
+
+
+def test_combine_sends_only_the_visible_tab(presenter, model):
+    """A value left on another tab is not sent, so it can neither fail validation nor reach the combination."""
+    focus(make_scan("a", "scan0001"))
+    presenter._view.add_scans_btn.click()
+    presenter._view.rebin_tabs.setCurrentIndex(0)
+    presenter._view.rebin_step_edit.setText("0")
+    presenter._view.rebin_tabs.setCurrentIndex(1)
+
+    presenter._view.combine_btn.click()
+
+    assert last_request(model).rebin_mode is RebinMode.TOLERANCE
+
+
+def test_combine_sends_the_histogram_tab(presenter, model):
+    focus(make_scan("a", "scan0001"))
+    presenter._view.add_scans_btn.click()
+    presenter._view.rebin_tabs.setCurrentIndex(2)
+    presenter._view.histogram_z_axis_combo.setEditText("detector")
+    presenter._view.histogram_x_step_edit.setText("0.5")
+    presenter._view.histogram_y_start_edit.setText("-1")
+
+    presenter._view.combine_btn.click()
+
+    assert last_request(model).settings == HistogramGridRequest(
+        z_axis="detector",
+        normalization=Normalization(column="mcu"),
+        x=AxisGrid(step=0.5),
+        y=AxisGrid(start=-1),
+    )
 
 
 def test_combine_sends_the_normalization_and_scale(presenter, model):
@@ -275,18 +306,62 @@ def test_combine_sends_the_normalization_and_scale(presenter, model):
 
     presenter._view.combine_btn.click()
 
-    request = last_request(model)
-    assert request.normalization == Normalization(column="mcu", value=10000)
+    assert last_request(model).settings.normalization == Normalization(column="mcu", value=10000)
 
 
-def test_combine_sends_no_normalization_for_a_blank_column(presenter, model):
+@pytest.fixture
+def errors():
+    received = []
+    EventBroker().register(ReportErrorEvent, received.append)
+    return received
+
+
+def test_a_blank_normalization_column_is_reported_not_sent(presenter, model, errors):
     focus(make_scan("a", "scan0001"))
     presenter._view.add_scans_btn.click()
     presenter._view.normalization_combo.setEditText("")
 
     presenter._view.combine_btn.click()
 
-    assert last_request(model).normalization is None
+    model.combine.assert_not_called()
+    assert "normalization column" in errors[0].error.message
+
+
+def test_a_zero_step_is_reported_naming_the_field(presenter, model, errors):
+    focus(make_scan("a", "scan0001"))
+    presenter._view.add_scans_btn.click()
+    presenter._view.rebin_tabs.setCurrentIndex(0)
+    presenter._view.rebin_step_edit.setText("0")
+
+    presenter._view.combine_btn.click()
+
+    model.combine.assert_not_called()
+    assert errors[0].error.message == "step: Input should be greater than 0"
+
+
+def test_stop_below_start_is_reported(presenter, model, errors):
+    focus(make_scan("a", "scan0001"))
+    presenter._view.add_scans_btn.click()
+    presenter._view.rebin_tabs.setCurrentIndex(0)
+    presenter._view.rebin_start_edit.setText("3")
+    presenter._view.rebin_stop_edit.setText("1")
+
+    presenter._view.combine_btn.click()
+
+    model.combine.assert_not_called()
+    assert "Stop must be greater than Start" in errors[0].error.message
+
+
+def test_a_blank_required_step_is_reported(presenter, model, errors):
+    focus(make_scan("a", "scan0001"))
+    presenter._view.add_scans_btn.click()
+    presenter._view.rebin_tabs.setCurrentIndex(0)
+    presenter._view.rebin_step_edit.setText("")
+
+    presenter._view.combine_btn.click()
+
+    model.combine.assert_not_called()
+    assert errors[0].error.message == "step: Input should be a valid number"
 
 
 def test_combine_sends_the_staged_scans_in_order(presenter, model):
