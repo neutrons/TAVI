@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from tavi.library.data.algorithms.histogram import Histogram, measured_positions
+from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import UUID, HistogramData, Provenance, RawScan, ScanData, ScanMetadata, TaviMetadata
 from tavi.library.data.tavi_data import TaviData
 
@@ -23,7 +24,10 @@ def make_raw_scan(uuid_val="scan-001", name="HB3_exp0001_scan0001", data=None) -
         ),
         metadata=ScanMetadata(),
         tavimeta=TaviMetadata(
-            default_axis=("en", "detector"), friendly_name=name, friendly_path="/IPTS-1", normalization=("monitor", 1.0)
+            default_axis=("en", "detector"),
+            friendly_name=name,
+            friendly_path="/IPTS-1",
+            normalization=Normalization(column="monitor", value=1.0),
         ),
         prov=Provenance(raw_file=f"{name}.dat", contributing_scans={UUID(value=uuid_val): 1}),
     )
@@ -100,8 +104,8 @@ def test_intensity_and_error_are_counts_over_summed_norm():
 
     assert np.asarray(result.intensity) == pytest.approx(np.array([[40.0, 90.0], [80.0, 125.0]]))
     assert np.asarray(result.error) == pytest.approx(np.array([[20.0, 30.0], [20.0, 25.0]]))
-    norm_name, sum_norm = result.tavimeta.normalization
-    assert norm_name == "monitor"
+    assert result.tavimeta.normalization == Normalization(column="monitor", value=10)
+    sum_norm = result.norm_sums
     assert isinstance(sum_norm, np.ndarray)
     assert sum_norm.shape == (2, 2)
     assert sum_norm == pytest.approx(np.array([[1.0, 1.0], [2.0, 2.0]]))

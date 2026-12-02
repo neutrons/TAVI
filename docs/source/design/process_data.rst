@@ -68,6 +68,17 @@ scan mutated and nothing added to ``Plot``/``PlotSeries``.
             +ScanMetadata metadata
             +TaviMetadata tavimeta
             +Provenance prov
+            +ScanDimension dimension
+            +CombineRecipe recipe
+        }
+        class CombineRecipe {
+            +list~UUID~ source_scan_uuids
+            +list~str~ columns
+            +CombineSettings settings
+            +Optional~UUID~ background
+            +RebinMode mode
+            +ScanDimension dimension
+            +bool is_2d
         }
         class CombineOps {
             +Sequence~str~ columns
@@ -82,6 +93,7 @@ scan mutated and nothing added to ``Plot``/``PlotSeries``.
         CombineOps ..> AppendOp : delegates to
         CombineOps ..> TaviData : writes processed_scans
         ProcessedScan "1" --> "1..*" Scan : derived from (prov.contributing_scans)
+        ProcessedScan *-- CombineRecipe : records
 
 ProcessOps Members
 ------------------
@@ -132,7 +144,8 @@ AppendOp
       :returns: A ``ProcessedScan`` with a fresh uuid, each origin uuid recorded
          in ``prov.contributing_scans`` at weight 1, and the origins' friendly
          names joined with ``+`` as its ``tavimeta.friendly_name``. Its
-         ``prov.raw_file`` and ``tavimeta.friendly_path`` are empty.
+         ``prov.raw_file`` and ``tavimeta.friendly_path`` are empty, and its
+         ``recipe`` holds the uuids, the columns and ``AppendSettings()``.
       :rtype: ProcessedScan
       :raises ValueError: If fewer than two columns are requested.
       :raises KeyError: If a uuid is not present in the data pool, or an origin
@@ -181,7 +194,10 @@ CombineOps
        ).exec()
 
        assert tavi_data.fetch_by_uuid(result.uuid) is result
-       assert result.tavimeta.normalization == ("monitor", 10000)
+       assert result.tavimeta.normalization == Normalization(column="monitor", value=10000)
+       assert result.recipe.settings == EqualStepSettings(
+           step=0.1, normalization=Normalization(column="monitor", value=10000)
+       )
 
    :param tavi_data: The pool the origin uuids are looked up in, **and** the pool
       the result is written into.
@@ -238,7 +254,7 @@ CombineOps
 
       :returns: The delegate's ``ProcessedScan`` unaltered — its columns, its
          ``error`` column where a rebin computed one, its
-         ``prov.contributing_scans`` and its friendly name.
+         ``prov.contributing_scans``, its friendly name and its ``recipe``.
       :rtype: ProcessedScan
 
 CombineModel
@@ -254,7 +270,9 @@ CombineModel
    every store and writes its result back into one.
 
    ``CombineModel`` holds no combining logic. Its single call,
-   ``combine(request)``, translates either side of ``CombineOps``:
+   ``combine(request)``, parses the request into a ``CombineRecipe`` and runs
+   ``ops_for(tavi_data, recipe)`` — the same entry point a stored result's
+   recipe is rerun through:
 
    .. list-table::
       :header-rows: 1
@@ -267,8 +285,13 @@ CombineModel
           third one. The first two become the result's ``default_axis``, and
           the append drops every column not listed — so a ``norm`` left out
           would be gone before a rebin could weigh by it.
+      * - Normalization
+        - ``Optional[Normalization]``, already typed: the view's
+          multiplication field only accepts a number, and Combine stays
+          disabled until it holds one. ``None`` is no normalization, which an
+          append requires and a rebin refuses.
       * - Numbers
-        - The request carries them as the text the user typed.
+        - The request carries the bin settings as the text the user typed.
           ``rebin_mode`` decides which are read: a ``tolerance``, or a
           ``step`` with optional ``start``/``finish``. A value left in the
           other mode's fields is never parsed, so it cannot reach
@@ -289,7 +312,7 @@ CombineModel
                source_scan_uuids=[scan_a.uuid, scan_b.uuid],
                x_axis="qh",
                y_axis="detector",
-               normalization="monitor",
+               normalization=Normalization(column="monitor", value=10000),
                rebin_mode=RebinMode.EQUAL_STEP,
                step="0.02",
                start="0",
@@ -301,7 +324,7 @@ CombineModel
    itself — what the user asked for, as they expressed it. It lives beside
    ``CombineOps`` rather than in its module because it belongs to the GUI path
    alone: ``CombineOps`` takes numbers, and only the model parses the request's
-   text into them. It subscribes to nothing:
+   bin text into them. It subscribes to nothing:
    running a combination is a request exactly one model answers, so it is a
    direct call through the proxy, and the result is broadcast as an event. See
    :doc:`/guides/event_broker`.
@@ -360,10 +383,11 @@ naming unresolvable data. The axis fields are re-seeded from each focused scan's
 ``tavimeta.default_axis``, as the plotter's are, so the panel cannot be left
 naming the previous experiment's columns.
 
-**Append** sends ``RebinMode.NONE`` with no normalization and no scale. The
-panel's Normalization and Multiplication fields describe a rebin's weighting,
-and ``CombineOps`` refuses a weighting an append cannot honour rather than
-dropping it — so the presenter does not offer it one. The default
+**Append** sends ``RebinMode.NONE`` with ``normalization=None``. The panel's
+Normalization and Multiplication fields describe a rebin's weighting, and the
+model refuses a weighting an append cannot honour rather than dropping it — so
+the presenter does not offer it one. **Combine** sends
+``Normalization(column, multiplication)``, or ``None`` when the column is blank. The default
 normalization is ``mcu``.
 
 Key Design Decisions
@@ -450,11 +474,12 @@ plot.
 Only what describes the combination is kept
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``ScanMetadata`` is not carried over, and ``tavimeta.normalization`` is left
-unset. These fields (scan number, temperature, monitor channel, ...) describe an
-individual origin rather than the combination; carrying one origin's value
-forward would be a lie. The origins remain recoverable per-uuid from
-``TaviData`` through ``prov.contributing_scans``.
+``ScanMetadata`` is not carried over. Its fields (scan number, temperature,
+monitor channel, ...) describe an individual origin rather than the
+combination; carrying one origin's value forward would be a lie. The origins
+remain recoverable per-uuid from ``TaviData`` through
+``prov.contributing_scans``. ``tavimeta.normalization`` is ``None`` for an
+append, and the rebin's ``Normalization(norm, multiplication)`` otherwise.
 
 Provenance is the origin scans
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -464,3 +489,82 @@ intended use for derived scans, appending never modifying weights. ``raw_file``
 is empty, because a combined scan has no file of its own. The origins' friendly
 names appear in the combined scan's ``tavimeta.friendly_name``, joined with
 ``+``.
+
+The recipe is enough to rerun the combination
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Every ``ProcessedScan`` and ``HistogramData`` carries a ``CombineRecipe``
+(``tavi.library.data.combine_recipe``): the origin uuids, the exact columns the
+op was given, and the mode's settings — so the result says what it is without
+anyone reading its friendly name. ``ops_for(tavi_data, recipe).exec()``
+(``tavi.library.data.combine``) rebuilds it from the same raw scans.
+
+``settings`` is one model per ``RebinMode``, told apart by the ``mode`` each
+stores, so no field is meaningful only in some modes:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Settings
+     - Fields
+   * - ``AppendSettings``
+     - none
+   * - ``ToleranceSettings``
+     - ``tol``, ``normalization``
+   * - ``EqualStepSettings``
+     - ``step``, ``start``, ``finish`` (``None`` is read off the data, which
+       raw scans never change), ``normalization``
+   * - ``HistogramSettings``
+     - ``x_edges``, ``y_edges``, ``normalization``
+
+A histogram records the edges ``numpy.histogramdd`` laid rather than what was
+asked for: a bin count, the panel's Start/Stop/Step and one-bin-per-position
+all resolve to edges, and the edges are what reproduce the map. A recipe's
+``dimension`` (``ScanDimension.ONE_D``/``TWO_D``) follows from its mode.
+
+``background`` is a placeholder: background subtraction is not implemented,
+so it is always ``None``, and ``ops_for`` refuses a recipe that sets it rather
+than silently ignoring it.
+
+``Normalization(column, value)`` (``tavi.library.data.normalization``) is one
+type wherever intensity is "per ``value`` of ``column``": a raw scan's counting
+preset, a rebin's weighting column and multiplication, and a histogram's. It
+replaces the ``(str, float)`` tuples ``TaviMetadata`` and ``CombineRequest``
+carried before.
+
+Every combined scan serializes to JSON
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``UUID`` serializes as its bare string, because every ``TaviData`` store and
+``prov.contributing_scans`` is a dict keyed by it and JSON object keys must be
+strings; it validates from either form. ``HistogramData``'s grids are typed
+``FloatArray``/``IntArray`` (``tavi.library.data.ndarray``): numpy arrays in
+Python, nested lists in JSON, a ``NaN`` bin written as ``null`` and read back as
+``NaN``. ``TaviData`` with raw and combined scans round-trips through
+``model_dump_json``/``model_validate_json``.
+
+Each combined scan stores its kind
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``ProcessedScan.dimension`` is always ``ScanDimension.ONE_D`` and
+``HistogramData.dimension`` always ``ScanDimension.TWO_D``
+(``tavi.library.data.enum.scan_dimension``), written to JSON as ``"1d"`` and
+``"2d"``. ``TaviData.processed_scans`` and ``SaveProcessedScanEvent`` are typed
+``CombinedScan``, the union of the two chosen by ``dimension``, so a saved
+project says which kind each entry is and loading reads the tag instead of
+guessing from which fields are present — a map relabelled ``"1d"`` is refused rather than read as a ``ProcessedScan``
+with its grids dropped. A scan also refuses a ``recipe`` whose ``dimension``
+differs from its own, so a 1D scan can never claim a histogram's recipe.
+
+The tags are enums, not ``Literal`` types
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+pydantic's built-in discriminator needs each member to declare its tag as a
+``Literal``. Instead, each member declares the enum (``RebinMode``,
+``ScanDimension``) with its own member as a frozen default, and
+``enum_tagged_union`` (``tavi.library.data.enum_union``) builds the union with a
+callable discriminator that reads that enum's value. ``check_own_tag``, run by
+every member's validator, refuses an instance carrying another member's tag, and
+the frozen field keeps it from being reassigned later. A tag missing from JSON is
+refused rather than defaulted.

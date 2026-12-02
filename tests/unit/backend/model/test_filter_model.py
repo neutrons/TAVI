@@ -5,6 +5,7 @@ from tavi.library.data.enum.filter_operator import FilterOperator
 from tavi.library.data.enum.filter_scope import FilterScope
 from tavi.library.data.filter import FilterCriterion, ScanFilter, sample_filter, sample_filter_uuid
 from tavi.library.data.model_response import ResponseCode
+from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import UUID, Provenance, RawScan, ScanData, ScanMetadata, TaviMetadata
 from tavi.meta.event.event_broker import EventBroker
 from tavi.meta.event.type.model_event import (
@@ -32,7 +33,7 @@ def make_raw_scan(uuid_val="scan-001", metadata=None):
         metadata=ScanMetadata(data=metadata),
         tavimeta=TaviMetadata(
             default_axis=("qh", "en"),
-            normalization=("monitor", 1.0),
+            normalization=Normalization(column="monitor", value=1.0),
             friendly_name="test_scan",
             friendly_path="/exp1",
         ),
@@ -43,7 +44,14 @@ def make_raw_scan(uuid_val="scan-001", metadata=None):
 def record_filter_events():
     received = []
     broker = EventBroker()
-    event_types = (AddFilterEvent, ApplyFilterEvent, ClearFilterEvent, RemoveFilterEvent, SyncFilterKeySuggestionsEvent, SyncFilterValidationEvent)
+    event_types = (
+        AddFilterEvent,
+        ApplyFilterEvent,
+        ClearFilterEvent,
+        RemoveFilterEvent,
+        SyncFilterKeySuggestionsEvent,
+        SyncFilterValidationEvent,
+    )
     for event_type in event_types:
         broker.register(event_type, received.append)
     return received
@@ -355,6 +363,7 @@ def test_clear_filter_keeps_selection():
 # ---------------------------------------------------------------------------
 # scan_keys
 # ---------------------------------------------------------------------------
+
 
 def test_increment_scan_keys_stores_and_publishes():
     filters = dict()

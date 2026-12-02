@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 import numpy as np
 import pytest
 
+from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import ScanData
 from tavi.library.storage.loader.ornl_spice_loader import ORNLSpiceLoader, ptax_countfile_loader
 from tavi.library.storage.local_file_store import LocalFileStore
@@ -118,7 +119,7 @@ def test_parse_tavi_metadata_normalization_channel_is_stripped_of_whitespace() -
 
     tavi_meta = loader.parse_tavi_metadata(_exp815_datafile("HB1_exp0815_scan0003.dat"))
 
-    assert tavi_meta.normalization == ("time", 10.0)
+    assert tavi_meta.normalization == Normalization(column="time", value=10.0)
 
 
 @pytest.mark.parametrize(

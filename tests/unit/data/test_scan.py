@@ -3,15 +3,17 @@
 import pytest
 from pydantic import ValidationError
 
+from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe
+from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import (
     UUID,
+    ProcessedScan,
+    Provenance,
+    RawScan,
+    Scan,
     ScanData,
     ScanMetadata,
     TaviMetadata,
-    Provenance,
-    Scan,
-    RawScan,
-    ProcessedScan,
     UUIDFactory,
     new_uuid,
 )
@@ -20,7 +22,7 @@ from tavi.library.data.scan import (
 def make_tavimeta() -> TaviMetadata:
     return TaviMetadata(
         default_axis=("qh", "en"),
-        normalization=("monitor", 1.0),
+        normalization=Normalization(column="monitor", value=1.0),
         friendly_name="test_name",
         friendly_path="/test_path",
     )
@@ -64,6 +66,7 @@ def make_processed_scan() -> ProcessedScan:
         metadata=ScanMetadata(),
         tavimeta=make_tavimeta(),
         prov=make_provenance(),
+        recipe=CombineRecipe(source_scan_uuids=[], columns=[], settings=AppendSettings()),
     )
 
 
@@ -84,7 +87,7 @@ def test_raw_scan_can_be_created():
     assert isinstance(raw_scan, RawScan)
     assert isinstance(raw_scan, Scan)
     assert raw_scan.tavimeta.default_axis == ("qh", "en")
-    assert raw_scan.tavimeta.normalization == ("monitor", 1.0)
+    assert raw_scan.tavimeta.normalization == Normalization(column="monitor", value=1.0)
     assert raw_scan.prov.raw_file == "scan0001.dat"
     assert raw_scan.prov.contributing_scans == {UUID(value="scan-001"): 1}
 
@@ -133,7 +136,7 @@ def test_raw_scan_tavimeta_is_writable():
 
     new_tavimeta = TaviMetadata(
         default_axis=("h", "k"),
-        normalization=("detector", 1.0),
+        normalization=Normalization(column="detector", value=1.0),
         friendly_name="test_name",
         friendly_path="/test_path",
     )
@@ -141,7 +144,7 @@ def test_raw_scan_tavimeta_is_writable():
 
     assert raw_scan.tavimeta == new_tavimeta
     assert raw_scan.tavimeta.default_axis == ("h", "k")
-    assert raw_scan.tavimeta.normalization == ("detector", 1.0)
+    assert raw_scan.tavimeta.normalization == Normalization(column="detector", value=1.0)
 
 
 def test_processed_scan_allows_writing_all_fields():
@@ -151,7 +154,7 @@ def test_processed_scan_allows_writing_all_fields():
     new_metadata = ScanMetadata()
     new_tavimeta = TaviMetadata(
         default_axis=("h", "l"),
-        normalization=("detector", 1.0),
+        normalization=Normalization(column="detector", value=1.0),
         friendly_name="test_name",
         friendly_path="/test_path",
     )
@@ -177,7 +180,7 @@ def test_tavimetadata_rejects_invalid_default_axis():
     with pytest.raises(ValidationError):
         TaviMetadata(
             default_axis=("qh", 1),
-            normalization=("monitor", 1.0),
+            normalization=Normalization(column="monitor", value=1.0),
             friendly_name="test_name",
             friendly_path="/test_path",
         )
@@ -187,7 +190,7 @@ def test_tavimetadata_rejects_invalid_normalization():
     with pytest.raises(ValidationError):
         TaviMetadata(
             default_axis=("qh", "en"),
-            normalization=("monitor", "bad"),
+            normalization={"column": "monitor", "value": "bad"},
             friendly_name="test_name",
             friendly_path="/test_path",
         )
@@ -235,9 +238,9 @@ def test_uuid_factory_field_generates_through_new_uuid(monkeypatch):
     """UUIDFactory must route through new_uuid, so swapping the scheme there changes every default uuid."""
     from pydantic import BaseModel
 
-    import tavi.library.data.scan as scan_module
+    import tavi.library.data.identifier as identifier_module
 
-    monkeypatch.setattr(scan_module, "uuid4", lambda: "fixed")
+    monkeypatch.setattr(identifier_module, "uuid4", lambda: "fixed")
 
     class HasUUID(BaseModel):
         uuid: UUID = UUIDFactory()

@@ -2,7 +2,8 @@
 
 from typing import Any
 
-from qtpy.QtCore import Signal
+from qtpy.QtCore import QLocale, Signal
+from qtpy.QtGui import QDoubleValidator
 from qtpy.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -63,6 +64,8 @@ class CombineView(QWidget):
         # Which scans leave is decided by the list's own selection, so the button has nothing to
         # act on until something is selected.
         self.scan_list.itemSelectionChanged.connect(self._update_buttons_enabled)
+        # A half-typed scale ("", "1e") is not yet a number, so Combine waits for one.
+        self.multiplication_edit.textChanged.connect(self._update_buttons_enabled)
         # AutoConnection: direct call on the GUI thread (tests), queued hop when emitted from
         # a worker thread.
         self.add_scans_signal.connect(self._add_scans)
@@ -119,6 +122,12 @@ class CombineView(QWidget):
         # only an append may ask for.
         self.normalization_combo = typed_column_combo("mcu")
         self.multiplication_edit = QLineEdit("1")
+        # Only a number can be typed, so the presenter reads a float rather than text the model has
+        # to parse. C locale so "1e4" and "0.5" mean the same whatever the desktop's decimal mark.
+        validator = QDoubleValidator(self.multiplication_edit)
+        validator.setLocale(QLocale.c())
+        validator.setBottom(0.0)
+        self.multiplication_edit.setValidator(validator)
 
         controls = QFormLayout()
         # Lets a field drop below its label instead of holding the panel open at label + field.
@@ -269,9 +278,9 @@ class CombineView(QWidget):
         """Return the column the combination weighs by, as typed; blank is no normalization."""
         return self.normalization_combo.currentText()
 
-    def multiplication(self) -> str:
-        """Return the scale applied to the normalized counts, as typed."""
-        return self.multiplication_edit.text()
+    def multiplication(self) -> float:
+        """Return the scale applied to the normalized counts; Combine is only enabled while it is a number."""
+        return float(self.multiplication_edit.text())
 
     def _column_combos(self) -> tuple[QComboBox, ...]:
         return (self.y_axis_combo, self.x_axis_combo, self.normalization_combo, self.histogram_z_axis_combo)
@@ -360,4 +369,5 @@ class CombineView(QWidget):
         self.remove_scans_btn.setEnabled(bool(self.scan_list.selectedItems()))
         listed = self.scan_list.count() > 0
         self.append_btn.setEnabled(listed)
-        self.combine_btn.setEnabled(listed)
+        # Append applies no scale, so only Combine needs the multiplication to be a number.
+        self.combine_btn.setEnabled(listed and self.multiplication_edit.hasAcceptableInput())

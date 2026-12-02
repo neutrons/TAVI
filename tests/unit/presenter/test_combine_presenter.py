@@ -7,6 +7,7 @@ import pytest
 from tavi.frontend.presenter.combine_presenter import CombinePresenter
 from tavi.frontend.view.combine_view import CombineView
 from tavi.library.data.enum.rebin_mode import RebinMode
+from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import UUID, Provenance, RawScan, ScanData, ScanMetadata, TaviMetadata
 from tavi.meta.event.event_broker import EventBroker
 from tavi.meta.event.type.model_event import RemoveRawScanEvent
@@ -210,7 +211,7 @@ def test_append_sends_no_rebin(presenter, model):
 
 
 def test_append_sends_no_normalization_or_scale(presenter, model):
-    """An append applies no weighting, and CombineOps refuses one it cannot honour."""
+    """An append applies no weighting, and the model refuses one it cannot honour."""
     focus(make_scan("a", "scan0001"))
     presenter._view.add_scans_btn.click()
     presenter._view.normalization_combo.setEditText("mcu")
@@ -219,8 +220,7 @@ def test_append_sends_no_normalization_or_scale(presenter, model):
     presenter._view.append_btn.click()
 
     request = last_request(model)
-    assert request.normalization == ""
-    assert request.multiplication == "1"
+    assert request.normalization is None
 
 
 def test_append_sends_the_axis_fields(presenter, model):
@@ -276,8 +276,17 @@ def test_combine_sends_the_normalization_and_scale(presenter, model):
     presenter._view.combine_btn.click()
 
     request = last_request(model)
-    assert request.normalization == "mcu"
-    assert request.multiplication == "10000"
+    assert request.normalization == Normalization(column="mcu", value=10000)
+
+
+def test_combine_sends_no_normalization_for_a_blank_column(presenter, model):
+    focus(make_scan("a", "scan0001"))
+    presenter._view.add_scans_btn.click()
+    presenter._view.normalization_combo.setEditText("")
+
+    presenter._view.combine_btn.click()
+
+    assert last_request(model).normalization is None
 
 
 def test_combine_sends_the_staged_scans_in_order(presenter, model):

@@ -2,6 +2,7 @@
 
 from typing import Sequence
 
+from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe
 from tavi.library.data.process_op import ProcessOps
 from tavi.library.data.scan import (
     UUID,
@@ -48,8 +49,8 @@ class AppendOp(ProcessOps):
         """
         Lay the origins' columns end to end into one new scan.
 
-        The result has a fresh uuid, every origin at weight 1 in ``prov.contributing_scans``
-        and their friendly names joined with ``+``. Storing it is the caller's job.
+        The result has a fresh uuid, every origin at weight 1 in ``prov.contributing_scans``,
+        their friendly names joined with ``+`` and an append ``recipe``. Storing it is the caller's job.
         """
         self.validate()
 
@@ -66,6 +67,9 @@ class AppendOp(ProcessOps):
             ),
             # a combined scan has no file of its own.
             prov=Provenance(raw_file="", contributing_scans={}),
+            recipe=CombineRecipe(
+                source_scan_uuids=list(self.uuids), columns=list(self.columns), settings=AppendSettings()
+            ),
         )
 
         friendly_names = []

@@ -2,6 +2,7 @@
 
 import pytest
 
+from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe
 from tavi.library.data.enum.filter_operator import FilterOperator
 from tavi.library.data.enum.filter_scope import FilterScope
 from tavi.library.data.filter import FilterCriterion, ScanFilter
@@ -266,7 +267,9 @@ def make_numbered_scan(uuid_val: str, scan_number: str) -> RawScan:
 
 
 def make_scan_filter(operator: FilterOperator, value: str) -> ScanFilter:
-    return ScanFilter(name="Filter", criteria=[FilterCriterion(scope=FilterScope.META, key="scan", operator=operator, value=value)])
+    return ScanFilter(
+        name="Filter", criteria=[FilterCriterion(scope=FilterScope.META, key="scan", operator=operator, value=value)]
+    )
 
 
 def test_filter_raw_scans_without_filters_returns_every_scan_in_load_order():
@@ -292,6 +295,7 @@ def make_processed_scan(uuid_val="combined-001") -> ProcessedScan:
         metadata=ScanMetadata(),
         tavimeta=TaviMetadata(default_axis=("qh", "en"), friendly_name="scan1+scan2", friendly_path=""),
         prov=Provenance(raw_file="", contributing_scans={UUID(value="scan-001"): 1}),
+        recipe=CombineRecipe(source_scan_uuids=[], columns=[], settings=AppendSettings()),
     )
 
 

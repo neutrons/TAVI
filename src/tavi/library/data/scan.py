@@ -1,33 +1,19 @@
 """Scan object."""
 
 from typing import Any, Dict, List, Optional, Tuple
-from uuid import uuid4
 
-import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field, model_validator
 from pydantic.dataclasses import dataclass
-from pydantic.fields import FieldInfo
 
+from tavi.library.data.combine_recipe import CombineRecipe
+from tavi.library.data.enum.scan_dimension import ScanDimension
+from tavi.library.data.enum_union import check_own_tag, enum_tagged_union
+from tavi.library.data.identifier import UUID, UUIDFactory, new_uuid
+from tavi.library.data.ndarray import FloatArray, IntArray
+from tavi.library.data.normalization import Normalization
 
-@dataclass
-class UUID:
-    """uuid class."""
-
-    value: str
-
-    def __hash__(self) -> int:
-        """Generate hash."""
-        return hash(self.value)
-
-
-def new_uuid() -> UUID:
-    """Mint a fresh, unique UUID - the one place TAVI generates them, so the scheme can be swapped here alone."""
-    return UUID(value=str(uuid4()))
-
-
-def UUIDFactory() -> FieldInfo:
-    """Return a Pydantic Field that generates a fresh UUID on instantiation."""
-    return Field(default_factory=new_uuid)
+# re-exported: UUID lived here before it moved out so that CombineRecipe could use it.
+__all__ = ["UUID", "UUIDFactory", "new_uuid"]
 
 
 class ScanData(BaseModel):
@@ -98,23 +84,21 @@ def metadata_label(metadata: ScanMetadata, key: str) -> str:
     return key if value is None else str(value)
 
 
-# arbitrary types for the numpy grid a HistogramData keeps as its normalization.
-@dataclass(config=ConfigDict(arbitrary_types_allowed=True))
+@dataclass
 class TaviMetadata:
     """
     Tavi specific meta data.
 
     Args:
         default_axis:Tuple[str, str]
-        normalization: (column_name, weight) for a scan normalized by one factor, or
-            (column_name, grid) for a ``HistogramData``, the grid an ``(n_x, n_y)`` array of each bin's summed norm.
+        normalization: what the intensity is counted against, ``None`` for an unweighted append.
 
     """
 
     default_axis: Tuple[str, str]
     friendly_name: str
     friendly_path: str
-    normalization: Optional[Tuple[str, float] | Tuple[str, np.ndarray]] = None
+    normalization: Optional[Normalization] = None
 
 
 @dataclass
@@ -174,12 +158,21 @@ class RawScan(BaseModel, Scan):
 
 class ProcessedScan(BaseModel, Scan):
     """
-    Processed scan class. Same as Scan, all fields read/write-able.
+    A combined scan: appended or rebinned origins. Same as Scan, all fields read/write-able.
 
-    Support combined scans, rebined scans. Same as Scan class, multi-column data.
+    ``recipe`` records what the combination read, so it can be rerun from the origins.
+    ``dimension`` is always ``ScanDimension.ONE_D``; it is stored so a saved project says which kind of
+    combined scan each entry is, rather than leaving a loader to infer it from the fields.
     """
 
-    pass
+    dimension: ScanDimension = Field(default=ScanDimension.ONE_D, frozen=True)
+    recipe: CombineRecipe
+
+    @model_validator(mode="after")
+    def _recipe_matches_dimension(self) -> "ProcessedScan":
+        check_own_tag(self, "dimension")
+        _check_recipe_dimension(self.dimension, self.recipe)
+        return self
 
 
 class HistogramData(BaseModel, Scan):
@@ -187,21 +180,39 @@ class HistogramData(BaseModel, Scan):
     A scan binned onto a regular 2D intensity map, every grid shaped ``(n_x, n_y)``. All fields read/write-able.
 
     Carries the ``Scan`` fields like any derived scan, plus the map: bin edges and centres per
-    axis and the per-bin ``intensity``, ``error`` and point ``counts``, with ``NaN`` intensity
-    and error where no point fell. Each bin's summed norm is ``tavimeta.normalization``, as
-    ``(norm column, (n_x, n_y) array)``. Every grid is the numpy array ``numpy.histogramdd``
-    produced, so its shape travels with it; the scan deep-copies but does not serialize to JSON.
-    The x and y column names live in ``tavimeta.default_axis``, where every scan keeps its
-    axes; ``intensity_name`` names the column the intensity was binned from.
+    axis and the per-bin ``intensity``, ``error``, point ``counts`` and summed ``norm_sums``,
+    with ``NaN`` intensity and error where no point fell. Every grid is the numpy array
+    ``numpy.histogramdd`` produced, so its shape travels with it, and serializes to JSON as
+    nested lists. The x and y column names live in ``tavimeta.default_axis``, where every scan
+    keeps its axes; ``intensity_name`` names the column the intensity was binned from, and
+    ``recipe`` what the map was binned from, so it can be rerun from the origins.
+    ``dimension`` is always ``ScanDimension.TWO_D``, stored for the same reason as on ``ProcessedScan``.
     """
 
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
+    dimension: ScanDimension = Field(default=ScanDimension.TWO_D, frozen=True)
+    recipe: CombineRecipe
     intensity_name: str
-    x_edges: np.ndarray
-    y_edges: np.ndarray
-    x_centers: np.ndarray
-    y_centers: np.ndarray
-    intensity: np.ndarray
-    error: np.ndarray
-    counts: np.ndarray
+    x_edges: FloatArray
+    y_edges: FloatArray
+    x_centers: FloatArray
+    y_centers: FloatArray
+    intensity: FloatArray
+    error: FloatArray
+    counts: IntArray
+    norm_sums: FloatArray
+
+    @model_validator(mode="after")
+    def _recipe_matches_dimension(self) -> "HistogramData":
+        check_own_tag(self, "dimension")
+        _check_recipe_dimension(self.dimension, self.recipe)
+        return self
+
+
+def _check_recipe_dimension(dimension: ScanDimension, recipe: CombineRecipe) -> None:
+    """Refuse a combined scan whose recipe would rerun into the other kind of scan."""
+    if recipe.dimension is not dimension:
+        raise ValueError(f"A {dimension} combined scan cannot carry a {recipe.dimension} ({recipe.mode}) recipe.")
+
+
+# Either kind of combined scan, told apart by its stored ``dimension`` rather than by which fields it has.
+CombinedScan = enum_tagged_union("dimension", {ScanDimension.ONE_D: ProcessedScan, ScanDimension.TWO_D: HistogramData})

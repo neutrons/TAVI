@@ -7,10 +7,18 @@ import numpy as np
 
 from tavi.backend.model.interface.combine_model_interface import CombineModelInterface
 from tavi.library.data.algorithms.histogram import POSITION_TOL, Histogram, measured_positions
-from tavi.library.data.combine import CombineOps
+from tavi.library.data.combine import CombineOps, ops_for
+from tavi.library.data.combine_recipe import (
+    AppendSettings,
+    CombineRecipe,
+    EqualStepSettings,
+    HistogramSettings,
+    ToleranceSettings,
+)
 from tavi.library.data.combine_request import CombineRequest
 from tavi.library.data.enum.rebin_mode import RebinMode
 from tavi.library.data.model_response import ModelResponse, ResponseCode
+from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import UUID, HistogramData, ProcessedScan
 from tavi.library.data.tavi_data import TaviData
 from tavi.meta.event.event_broker import EventBroker
@@ -56,42 +64,49 @@ class CombineModel(CombineModelInterface):
 
     def _build_ops(self, request: CombineRequest) -> CombineOps | Histogram:
         """Translate a request into the op it describes, raising ValueError on anything unusable."""
+        return ops_for(self._tavi_data, self._recipe(request))
+
+    def _recipe(self, request: CombineRequest) -> CombineRecipe:
+        """Parse a request into the recipe it describes - what the result records and a rerun reads."""
         if request.rebin_mode is RebinMode.HISTOGRAM:
-            return self._build_histogram(request)
+            return self._histogram_recipe(request)
 
-        tolerance = step = start = finish = None
+        columns = self._columns(request)
+        uuids = list(request.source_scan_uuids)
         # The mode decides which numbers are read at all, so a stale value left in a field the
-        # user is not using can neither fail the parse nor reach CombineOps as a second mode.
+        # user is not using can neither fail the parse nor reach the op as a second mode.
+        if request.rebin_mode is RebinMode.NONE:
+            # An append applies no weighting, so it is refused one rather than silently dropping it.
+            if request.normalization is not None:
+                raise ValueError(
+                    f"Combine normalization column {request.normalization.column!r} needs a rebin to weigh by it; "
+                    "pass a tolerance or a step."
+                )
+            return CombineRecipe(source_scan_uuids=uuids, columns=columns, settings=AppendSettings())
+
+        normalization = _required_normalization(request)
         if request.rebin_mode is RebinMode.TOLERANCE:
-            tolerance = _number("Tolerance", request.tolerance)
-        elif request.rebin_mode is RebinMode.EQUAL_STEP:
-            step = _number("Step", request.step)
-            start = _optional_number("Start", request.start)
-            finish = _optional_number("Stop", request.finish)
+            settings = ToleranceSettings(tol=_number("Tolerance", request.tolerance), normalization=normalization)
+        else:
+            settings = EqualStepSettings(
+                step=_number("Step", request.step),
+                start=_optional_number("Start", request.start),
+                finish=_optional_number("Stop", request.finish),
+                normalization=normalization,
+            )
+        return CombineRecipe(source_scan_uuids=uuids, columns=columns, settings=settings)
 
-        return CombineOps(
-            self._tavi_data,
-            request.source_scan_uuids,
-            self._columns(request),
-            norm=request.normalization.strip(),
-            tol=tolerance,
-            step=step,
-            start=start,
-            finish=finish,
-            multiplication=_optional_number("Multiplication", request.multiplication) or 1.0,
-        )
-
-    def _build_histogram(self, request: CombineRequest) -> Histogram:
-        """Translate a request into a ``Histogram`` over ``[x_axis, y_axis, z_axis, normalization]``, the columns as named."""
+    def _histogram_recipe(self, request: CombineRequest) -> CombineRecipe:
+        """Parse a request into a histogram over ``[x_axis, y_axis, z_axis, normalization]``, the columns as named."""
         x_axis = request.x_axis.strip()
         z_axis = request.z_axis.strip()
         y_axis = request.y_axis.strip()
-        normalization = request.normalization.strip()
         if not x_axis or not z_axis or not y_axis:
             raise ValueError("Histogram needs an x-axis, a y-axis and a z-axis column.")
         # every bin is counts over summed norm, so there is no histogram without one.
-        if not normalization:
+        if request.normalization is None or not request.normalization.column.strip():
             raise ValueError("Histogram needs a normalization column.")
+        normalization = request.normalization.model_copy(update={"column": request.normalization.column.strip()})
 
         # Histogram lays grids by bin count, so the panel's Start/Stop/Step become explicit
         # edges here - which also keeps a typed edge exactly where the user put it.
@@ -102,12 +117,10 @@ class CombineModel(CombineModelInterface):
             request.source_scan_uuids, y_axis, "Y", request.y_start, request.y_stop, request.y_step
         )
 
-        return Histogram(
-            self._tavi_data,
-            request.source_scan_uuids,
-            [x_axis, y_axis, z_axis, normalization],
-            bins=[x_edges, y_edges],
-            multiplication=_optional_number("Multiplication", request.multiplication) or 1.0,
+        return CombineRecipe(
+            source_scan_uuids=list(request.source_scan_uuids),
+            columns=[x_axis, y_axis, z_axis, normalization.column],
+            settings=HistogramSettings(x_edges=x_edges.tolist(), y_edges=y_edges.tolist(), normalization=normalization),
         )
 
     def _histogram_edges(
@@ -214,9 +227,10 @@ class CombineModel(CombineModelInterface):
         columns = [x_axis, y_axis]
         # The append drops every column it was not asked for, so a norm column left out here would
         # be gone by the time a rebin needs to weigh by it.
-        normalization = request.normalization.strip()
-        if normalization and normalization not in columns:
-            columns.append(normalization)
+        if request.normalization is not None:
+            normalization = request.normalization.column.strip()
+            if normalization and normalization not in columns:
+                columns.append(normalization)
         return columns
 
     def _publish_save_processed_scan(self, scan: ProcessedScan | HistogramData) -> None:
@@ -231,6 +245,14 @@ class CombineModel(CombineModelInterface):
 def _message_of(error: Exception) -> str:
     """The message an exception carries, without the quotes ``str()`` puts around a KeyError's."""
     return str(error.args[0]) if error.args else str(error)
+
+
+def _required_normalization(request: CombineRequest) -> Normalization:
+    """The request's normalization, with its column trimmed, refusing a rebin that has none to weigh by."""
+    column = request.normalization.column.strip() if request.normalization is not None else ""
+    if not column:
+        raise ValueError("Binning data require a normalization column, either mcu or time.")
+    return request.normalization.model_copy(update={"column": column})
 
 
 def _number(label: str, text: str) -> float:

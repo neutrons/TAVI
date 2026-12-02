@@ -409,7 +409,7 @@ def test_normalization_defaults_to_mcu(view):
 
 
 def test_multiplication_defaults_to_one(view):
-    assert view.multiplication() == "1"
+    assert view.multiplication() == 1.0
 
 
 def test_column_fields_accept_typed_names(view):
@@ -423,7 +423,31 @@ def test_column_fields_accept_typed_names(view):
 def test_multiplication_reports_what_was_typed(view):
     view.multiplication_edit.setText("2.5")
 
-    assert view.multiplication() == "2.5"
+    assert view.multiplication() == 2.5
+
+
+def test_multiplication_reads_scientific_notation(view):
+    view.multiplication_edit.setText("1e4")
+
+    assert view.multiplication() == 1e4
+
+
+def test_multiplication_refuses_non_numeric_text(qtbot, view):
+    view.multiplication_edit.setText("")
+    qtbot.keyClicks(view.multiplication_edit, "x2")
+
+    assert view.multiplication_edit.text() == "2"
+
+
+def test_combine_waits_for_a_numeric_multiplication(view):
+    view.add_scans(["scan0001"])
+
+    view.multiplication_edit.setText("")
+    assert not view.combine_btn.isEnabled()
+    assert view.append_btn.isEnabled()
+
+    view.multiplication_edit.setText("10")
+    assert view.combine_btn.isEnabled()
 
 
 def test_set_axes_shows_the_named_columns(view):

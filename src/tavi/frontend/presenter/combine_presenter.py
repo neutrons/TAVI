@@ -1,10 +1,13 @@
 """Presenter for the combine panel."""
 
+from typing import Optional
+
 from tavi.backend.model.interface.combine_model_interface import CombineModelInterface
 from tavi.frontend.presenter.abstract_presenter import AbstractPresenter
 from tavi.frontend.view.combine_view import CombineView
 from tavi.library.data.combine_request import CombineRequest
 from tavi.library.data.enum.rebin_mode import RebinMode
+from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import UUID
 from tavi.meta.event.event_broker import EventBroker
 from tavi.meta.event.type.model_event import RemoveRawScanEvent
@@ -74,19 +77,18 @@ class CombinePresenter(AbstractPresenter):
 
     def handle_append_clicked(self) -> None:
         """Lay the staged scans end to end, with no rebin."""
-        # An append applies no weighting - CombineOps refuses a normalization or a scale it has no
-        # way to honour - so the fields that describe one are not sent with it.
-        self._combine(RebinMode.NONE, normalization="", multiplication="1")
+        # An append applies no weighting - the model refuses a normalization it has no way to
+        # honour - so the fields that describe one are not sent with it.
+        self._combine(RebinMode.NONE, normalization=None)
 
     def handle_combine_clicked(self) -> None:
         """Combine the staged scans with the rebin the panel's visible tab describes."""
-        self._combine(
-            self._view.rebin_mode(),
-            normalization=self._view.normalization(),
-            multiplication=self._view.multiplication(),
-        )
+        column = self._view.normalization().strip()
+        # Blank is no normalization; the model reports the rebins that need one.
+        normalization = Normalization(column=column, value=self._view.multiplication()) if column else None
+        self._combine(self._view.rebin_mode(), normalization=normalization)
 
-    def _combine(self, mode: RebinMode, normalization: str, multiplication: str) -> None:
+    def _combine(self, mode: RebinMode, normalization: Optional[Normalization]) -> None:
         """Ask the model for the combination the panel describes; it reports anything unusable itself."""
         self._model.combine(
             CombineRequest(
@@ -94,7 +96,6 @@ class CombinePresenter(AbstractPresenter):
                 x_axis=self._view.x_axis(),
                 y_axis=self._view.y_axis(),
                 normalization=normalization,
-                multiplication=multiplication,
                 rebin_mode=mode,
                 tolerance=self._view.rebin_tolerance(),
                 step=self._view.rebin_step(),
