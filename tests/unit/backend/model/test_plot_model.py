@@ -1066,7 +1066,7 @@ def make_processed_scan(uuid_val="combined-001", origins=("scan-001", "scan-002"
         metadata=ScanMetadata(),
         tavimeta=TaviMetadata(default_axis=("qh", "en"), friendly_name="scan1+scan2", friendly_path=""),
         prov=Provenance(raw_file="", contributing_scans={UUID(value=origin): 1 for origin in origins}),
-        recipe=CombineRecipe(source_scan_uuids=[], columns=[], settings=AppendSettings()),
+        recipe=CombineRecipe(sources=[], columns=[], settings=AppendSettings()),
     )
 
 

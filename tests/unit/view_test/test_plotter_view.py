@@ -41,7 +41,7 @@ def make_histogram(uuid_val="hist-001", name="scan1+scan2_hist_normmonitor") -> 
         error=np.array([[2.0, np.nan], [np.nan, 3.0]]),
         counts=np.array([[1, 0], [0, 1]]),
         recipe=CombineRecipe(
-            source_scan_uuids=[],
+            sources=[],
             columns=[],
             settings=HistogramSettings(x_edges=[], y_edges=[], normalization=Normalization(column="monitor")),
         ),

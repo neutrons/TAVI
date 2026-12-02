@@ -66,7 +66,7 @@ def make_processed_scan() -> ProcessedScan:
         metadata=ScanMetadata(),
         tavimeta=make_tavimeta(),
         prov=make_provenance(),
-        recipe=CombineRecipe(source_scan_uuids=[], columns=[], settings=AppendSettings()),
+        recipe=CombineRecipe(sources=[], columns=[], settings=AppendSettings()),
     )
 
 

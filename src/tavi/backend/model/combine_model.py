@@ -14,6 +14,7 @@ from tavi.library.data.combine_recipe import (
     EqualStepSettings,
     HistogramSettings,
     ToleranceSettings,
+    sources_in_order,
 )
 from tavi.library.data.combine_request import CombineRequest
 from tavi.library.data.enum.rebin_mode import RebinMode
@@ -82,7 +83,7 @@ class CombineModel(CombineModelInterface):
                     f"Combine normalization column {request.normalization.column!r} needs a rebin to weigh by it; "
                     "pass a tolerance or a step."
                 )
-            return CombineRecipe(source_scan_uuids=uuids, columns=columns, settings=AppendSettings())
+            return CombineRecipe(sources=sources_in_order(uuids), columns=columns, settings=AppendSettings())
 
         normalization = _required_normalization(request)
         if request.rebin_mode is RebinMode.TOLERANCE:
@@ -94,7 +95,7 @@ class CombineModel(CombineModelInterface):
                 finish=_optional_number("Stop", request.finish),
                 normalization=normalization,
             )
-        return CombineRecipe(source_scan_uuids=uuids, columns=columns, settings=settings)
+        return CombineRecipe(sources=sources_in_order(uuids), columns=columns, settings=settings)
 
     def _histogram_recipe(self, request: CombineRequest) -> CombineRecipe:
         """Parse a request into a histogram over ``[x_axis, y_axis, z_axis, normalization]``, the columns as named."""
@@ -118,7 +119,7 @@ class CombineModel(CombineModelInterface):
         )
 
         return CombineRecipe(
-            source_scan_uuids=list(request.source_scan_uuids),
+            sources=sources_in_order(request.source_scan_uuids),
             columns=[x_axis, y_axis, z_axis, normalization.column],
             settings=HistogramSettings(x_edges=x_edges.tolist(), y_edges=y_edges.tolist(), normalization=normalization),
         )

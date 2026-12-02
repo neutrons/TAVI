@@ -6,7 +6,7 @@ from typing import Any, Optional, Sequence
 import numpy as np
 
 from tavi.library.data.algorithms.append_ops import AppendOp
-from tavi.library.data.combine_recipe import CombineRecipe, HistogramSettings
+from tavi.library.data.combine_recipe import CombineRecipe, HistogramSettings, sources_in_order
 from tavi.library.data.normalization import Normalization
 from tavi.library.data.process_op import _norm_suffix
 from tavi.library.data.scan import UUID, HistogramData, ProcessedScan, RawScan
@@ -178,7 +178,7 @@ class Histogram:
             prov=appended.prov,
             # the edges histogramdd laid, so a rerun lands on this grid however bins and range were given.
             recipe=CombineRecipe(
-                source_scan_uuids=list(self.uuids),
+                sources=sources_in_order(self.uuids),
                 columns=list(self.columns),
                 settings=HistogramSettings(
                     x_edges=x_edges.tolist(), y_edges=y_edges.tolist(), normalization=normalization

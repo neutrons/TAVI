@@ -90,7 +90,7 @@ def make_processed_scan(uuid_val, center=0.0) -> ProcessedScan:
         metadata=ScanMetadata(),
         tavimeta=make_metadata(uuid_val),
         prov=Provenance(raw_file="", contributing_scans={UUID(value=uuid_val): 1}),
-        recipe=CombineRecipe(source_scan_uuids=[], columns=[], settings=AppendSettings()),
+        recipe=CombineRecipe(sources=[], columns=[], settings=AppendSettings()),
     )
 
 

@@ -2,7 +2,7 @@
 
 from typing import Sequence
 
-from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe
+from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe, sources_in_order
 from tavi.library.data.process_op import ProcessOps
 from tavi.library.data.scan import (
     UUID,
@@ -68,7 +68,7 @@ class AppendOp(ProcessOps):
             # a combined scan has no file of its own.
             prov=Provenance(raw_file="", contributing_scans={}),
             recipe=CombineRecipe(
-                source_scan_uuids=list(self.uuids), columns=list(self.columns), settings=AppendSettings()
+                sources=sources_in_order(self.uuids), columns=list(self.columns), settings=AppendSettings()
             ),
         )
 

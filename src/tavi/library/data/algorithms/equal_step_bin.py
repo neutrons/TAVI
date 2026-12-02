@@ -4,7 +4,7 @@ import math
 from typing import Optional, Sequence
 
 from tavi.library.data.algorithms.append_ops import AppendOp
-from tavi.library.data.combine_recipe import CombineRecipe, EqualStepSettings
+from tavi.library.data.combine_recipe import CombineRecipe, EqualStepSettings, sources_in_order
 from tavi.library.data.normalization import Normalization
 from tavi.library.data.process_op import ERROR_COLUMN, ProcessOps, _norm_suffix
 from tavi.library.data.scan import (
@@ -134,7 +134,7 @@ class EqualStepRebinOps(ProcessOps):
         normalization = Normalization(column=self.norm, value=self.multiplication)
         appended.tavimeta.normalization = normalization
         appended.recipe = CombineRecipe(
-            source_scan_uuids=list(self.uuids),
+            sources=sources_in_order(self.uuids),
             columns=list(self.columns),
             settings=EqualStepSettings(
                 step=self.step, start=self.start, finish=self.finish, normalization=normalization

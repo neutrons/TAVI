@@ -1,8 +1,8 @@
 """The inputs a combination was run with, recorded on its result so it can be reproduced."""
 
-from typing import Optional
+from typing import Optional, Sequence
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from tavi.library.data.enum.rebin_mode import RebinMode
 from tavi.library.data.enum.scan_dimension import ScanDimension
@@ -74,20 +74,51 @@ CombineSettings = enum_tagged_union(
 )
 
 
+class CombineSource(BaseModel):
+    """One origin of a combination and its place in it: ``order`` 0 is laid down first, then 1, and so on."""
+
+    order: int
+    uuid: UUID
+
+
+def sources_in_order(uuids: Sequence[UUID]) -> list[CombineSource]:
+    """Number ``uuids`` in the order given, which is the order a combination appends them."""
+    return [CombineSource(order=order, uuid=uuid) for order, uuid in enumerate(uuids)]
+
+
 class CombineRecipe(BaseModel):
     """
     Everything a combination read: its origins, the columns it carried, and the mode with that mode's settings.
+
+    Each origin states its ``order`` rather than leaving it to its place in a list, because
+    the order is part of the result - the append lays rows down in it, and the friendly name
+    joins names in it - so a saved recipe says so outright.
 
     ``columns`` are exactly the ones the operation was given, in order - ``[x, y, ...]`` for
     a 1D combination and ``[x, y, z, norm]`` for a histogram - so the normalization column of
     a rebin appears both here and in its settings.
     """
 
-    source_scan_uuids: list[UUID]
+    sources: list[CombineSource]
     columns: list[str]
     settings: CombineSettings
     # Background subtraction is not implemented yet; until it is, this is always None.
     background: Optional[UUID] = None
+
+    @field_validator("sources")
+    @classmethod
+    def _orders_are_a_sequence(cls, sources: list[CombineSource]) -> list[CombineSource]:
+        """Refuse gaps and repeats in the orders, and keep the sources sorted by them."""
+        ordered = sorted(sources, key=lambda source: source.order)
+        orders = [source.order for source in ordered]
+        if orders != list(range(len(ordered))):
+            raise ValueError(f"Combine source orders must be 0 to {len(ordered) - 1}, each once, got {orders}.")
+        return ordered
+
+    @property
+    def source_scan_uuids(self) -> list[UUID]:
+        """The origins' uuids in the order they were combined."""
+        return [source.uuid for source in self.sources]
 
     @property
     def mode(self) -> RebinMode:

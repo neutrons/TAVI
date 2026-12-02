@@ -102,7 +102,7 @@ def make_processed_scan(uuid_val="combined-001"):
         metadata=ScanMetadata(),
         tavimeta=TaviMetadata(default_axis=("qh", "en"), friendly_name="scan1+scan2", friendly_path=""),
         prov=Provenance(raw_file="", contributing_scans={UUID(value="scan-001"): 1, UUID(value="scan-002"): 1}),
-        recipe=CombineRecipe(source_scan_uuids=[], columns=[], settings=AppendSettings()),
+        recipe=CombineRecipe(sources=[], columns=[], settings=AppendSettings()),
     )
 
 
@@ -127,7 +127,7 @@ def make_histogram(uuid_val="hist-001", name="scan1+scan2_hist_normmonitor") -> 
         error=np.array([[2.0, np.nan], [np.nan, 3.0]]),
         counts=np.array([[1, 0], [0, 1]]),
         recipe=CombineRecipe(
-            source_scan_uuids=[],
+            sources=[],
             columns=[],
             settings=HistogramSettings(x_edges=[], y_edges=[], normalization=Normalization(column="monitor")),
         ),

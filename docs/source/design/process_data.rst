@@ -72,6 +72,7 @@ scan mutated and nothing added to ``Plot``/``PlotSeries``.
             +CombineRecipe recipe
         }
         class CombineRecipe {
+            +list~CombineSource~ sources
             +list~UUID~ source_scan_uuids
             +list~str~ columns
             +CombineSettings settings
@@ -94,6 +95,11 @@ scan mutated and nothing added to ``Plot``/``PlotSeries``.
         CombineOps ..> TaviData : writes processed_scans
         ProcessedScan "1" --> "1..*" Scan : derived from (prov.contributing_scans)
         ProcessedScan *-- CombineRecipe : records
+        class CombineSource {
+            +int order
+            +UUID uuid
+        }
+        CombineRecipe *-- "1..*" CombineSource : sources
 
 ProcessOps Members
 ------------------
@@ -498,6 +504,14 @@ Every ``ProcessedScan`` and ``HistogramData`` carries a ``CombineRecipe``
 op was given, and the mode's settings — so the result says what it is without
 anyone reading its friendly name. ``ops_for(tavi_data, recipe).exec()``
 (``tavi.library.data.combine``) rebuilds it from the same raw scans.
+
+Each origin is a ``CombineSource(order, uuid)``, ``order`` 0 being appended
+first. The order is stated rather than left to the origin's place in a list
+because it is part of the result — rows are laid down in it and the friendly
+name joins names in it — so a saved recipe says so outright. Orders must run
+``0`` to ``n - 1`` with no gaps or repeats; the recipe keeps its sources sorted
+by them, and ``recipe.source_scan_uuids`` reads them back as uuids in that
+order. ``sources_in_order(uuids)`` numbers a list the way the ops do.
 
 ``settings`` is one model per ``RebinMode``, told apart by the ``mode`` each
 stores, so no field is meaningful only in some modes:

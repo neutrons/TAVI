@@ -13,7 +13,9 @@ from tavi.library.data.combine_recipe import (
     CombineRecipe,
     EqualStepSettings,
     HistogramSettings,
+    CombineSource,
     ToleranceSettings,
+    sources_in_order,
 )
 from tavi.library.data.enum.rebin_mode import RebinMode
 from tavi.library.data.enum.scan_dimension import ScanDimension
@@ -79,7 +81,7 @@ def test_append_records_its_origins_columns_and_mode():
     result = CombineOps(tavi_data, uuids, ["qh", "detector"]).exec()
 
     assert result.recipe == CombineRecipe(
-        source_scan_uuids=uuids, columns=["qh", "detector"], settings=AppendSettings()
+        sources=sources_in_order(uuids), columns=["qh", "detector"], settings=AppendSettings()
     )
     assert result.recipe.mode is RebinMode.NONE
     assert not result.recipe.is_2d
@@ -174,7 +176,7 @@ def test_rerunning_a_histogram_recipe_reproduces_the_map():
 def test_a_recipe_with_a_background_is_refused_until_subtraction_exists():
     tavi_data, uuids = make_two_scans()
     recipe = CombineRecipe(
-        source_scan_uuids=uuids, columns=["qh", "detector"], settings=AppendSettings(), background=uuids[0]
+        sources=sources_in_order(uuids), columns=["qh", "detector"], settings=AppendSettings(), background=uuids[0]
     )
 
     with pytest.raises(ValueError, match="background"):
@@ -195,7 +197,9 @@ def test_a_recipe_with_a_background_is_refused_until_subtraction_exists():
     ids=["append", "tolerance", "equal_step", "histogram"],
 )
 def test_recipe_round_trips_through_json_as_its_own_mode(settings):
-    recipe = CombineRecipe(source_scan_uuids=[UUID(value="a"), UUID(value="b")], columns=COLUMNS, settings=settings)
+    recipe = CombineRecipe(
+        sources=sources_in_order([UUID(value="a"), UUID(value="b")]), columns=COLUMNS, settings=settings
+    )
 
     restored = CombineRecipe.model_validate_json(recipe.model_dump_json())
 
@@ -273,7 +277,7 @@ def test_a_combined_scan_refuses_a_recipe_of_the_other_dimension():
     tavi_data, uuids = make_two_scans()
     scan = CombineOps(tavi_data, uuids, ["qh", "detector"]).exec()
     histogram_recipe = CombineRecipe(
-        source_scan_uuids=uuids,
+        sources=sources_in_order(uuids),
         columns=HISTOGRAM_COLUMNS,
         settings=HistogramSettings(
             x_edges=[0.0, 1.0], y_edges=[0.0, 1.0], normalization=Normalization(column="monitor")
@@ -314,4 +318,52 @@ def test_the_dimension_tag_cannot_be_reassigned():
 
 def test_a_recipe_without_a_mode_tag_is_refused():
     with pytest.raises(ValidationError):
-        CombineRecipe.model_validate({"source_scan_uuids": [], "columns": [], "settings": {"tol": 0.1}})
+        CombineRecipe.model_validate({"sources": [], "columns": [], "settings": {"tol": 0.1}})
+
+
+# --- order -------------------------------------------------------------------------------
+
+
+def test_each_source_states_its_order_on_disk():
+    tavi_data, uuids = make_two_scans()
+    result = CombineOps(tavi_data, uuids, ["qh", "detector"]).exec()
+
+    stored = json.loads(result.model_dump_json())["recipe"]["sources"]
+
+    assert stored == [{"order": 0, "uuid": uuids[0].value}, {"order": 1, "uuid": uuids[1].value}]
+
+
+def test_sources_are_read_by_their_order_not_their_place_in_the_list():
+    first, second = UUID(value="a"), UUID(value="b")
+
+    recipe = CombineRecipe(
+        sources=[CombineSource(order=1, uuid=second), CombineSource(order=0, uuid=first)],
+        columns=["qh", "detector"],
+        settings=AppendSettings(),
+    )
+
+    assert recipe.source_scan_uuids == [first, second]
+
+
+def test_rerunning_follows_the_stated_order():
+    tavi_data, uuids = make_two_scans()
+    reversed_order = CombineRecipe(
+        sources=[CombineSource(order=0, uuid=uuids[1]), CombineSource(order=1, uuid=uuids[0])],
+        columns=["qh", "detector"],
+        settings=AppendSettings(),
+    )
+
+    result = ops_for(tavi_data, reversed_order).exec()
+
+    assert result.data.data["qh"] == [1.02, 3.0, 1.0, 2.0]
+    assert result.tavimeta.friendly_name == "scan0002+scan0001"
+
+
+@pytest.mark.parametrize("orders", [[0, 2], [1, 2], [0, 0]], ids=["gap", "not_from_zero", "repeat"])
+def test_orders_must_count_up_from_zero_once_each(orders):
+    with pytest.raises(ValidationError, match="orders must be 0 to 1"):
+        CombineRecipe(
+            sources=[CombineSource(order=order, uuid=UUID(value=str(order))) for order in orders],
+            columns=["qh", "detector"],
+            settings=AppendSettings(),
+        )
