@@ -20,7 +20,7 @@ from tavi.library.data.scan import (
 from tavi.library.data.tavi_data import TaviData
 from tavi.meta.event.event_broker import EventBroker
 from tavi.meta.event.type.exception_event import ReportErrorEvent
-from tavi.meta.event.type.presenter_event import SaveProcessedScanEvent
+from tavi.meta.event.type.presenter_event import FocusEvent, SaveProcessedScanEvent
 
 
 def make_raw_scan(uuid_val="scan-001", name="scan0001", x_vals=None, y_vals=None, monitor=None) -> RawScan:
@@ -77,6 +77,13 @@ def histogram(x=None, y=None, z_axis="detector", normalization=MONITOR) -> Histo
 def saved():
     received = []
     EventBroker().register(SaveProcessedScanEvent, received.append)
+    return received
+
+
+@pytest.fixture
+def focused() -> list[FocusEvent]:
+    received = []
+    EventBroker().register(FocusEvent, received.append)
     return received
 
 
@@ -375,6 +382,35 @@ def test_a_failure_registers_nothing():
     CombineModel(tavi_data).combine(make_request(scan, y_axis="made_up"))
 
     assert tavi_data.processed_scans == {}
+
+
+def test_append_focuses_the_new_scan(saved: list[SaveProcessedScanEvent], focused: list[FocusEvent]):
+    scan = make_raw_scan()
+
+    CombineModel(make_tavi_data(scan)).combine(make_request(scan))
+
+    assert [e.ids for e in focused] == [[saved[0].processed_scan.uuid]]
+
+
+def test_histogram_focuses_the_new_map(saved: list[SaveProcessedScanEvent], focused: list[FocusEvent]):
+    first = make_map_scan("scan-001", [1.0, 1.0], [0.0, 1.0])
+    second = make_map_scan("scan-002", [2.0, 2.0], [0.0, 1.0])
+
+    CombineModel(make_tavi_data(first, second)).combine(
+        make_request(
+            first, second, x_axis="qh", y_axis="en", settings=histogram(x=AxisGrid(step=1.0), y=AxisGrid(step=1.0))
+        )
+    )
+
+    assert [e.ids for e in focused] == [[saved[0].processed_scan.uuid]]
+
+
+def test_a_failure_focuses_nothing(focused: list[FocusEvent]):
+    scan = make_raw_scan()
+
+    CombineModel(make_tavi_data(scan)).combine(make_request(scan, y_axis="made_up"))
+
+    assert focused == []
 
 
 def test_a_failure_publishes_no_add_processed_scan(saved: list[SaveProcessedScanEvent]):

@@ -21,7 +21,7 @@ from tavi.library.data.scan import UUID, HistogramData, ProcessedScan
 from tavi.library.data.tavi_data import TaviData
 from tavi.meta.event.event_broker import EventBroker
 from tavi.meta.event.type.exception_event import ReportErrorEvent
-from tavi.meta.event.type.presenter_event import SaveProcessedScanEvent
+from tavi.meta.event.type.presenter_event import FocusEvent, SaveProcessedScanEvent
 from tavi.meta.exception.nonrecoverable.base import NonRecoverableError
 
 
@@ -47,7 +47,7 @@ class CombineModel(CombineModelInterface):
         self._event_broker = EventBroker()
 
     def combine(self, request: CombineRequest) -> ModelResponse:
-        """Run the combination ``request`` describes, register the result, and announce it."""
+        """Run the combination ``request`` describes, register the result, announce it, and focus it."""
         try:
             ops = self._build_ops(request)
             processed_scan = ops.exec()
@@ -58,6 +58,9 @@ class CombineModel(CombineModelInterface):
             return self._report_error(_message_of(error))
 
         self._publish_save_processed_scan(processed_scan)
+        # Through the generic FocusEvent, as a tree selection would, so the new scan replaces the old
+        # focus and is routed by type - a 1D result previewed and staged, a 2D map drawn.
+        self._event_broker.publish(FocusEvent(ids=[processed_scan.uuid]))
         return ModelResponse(code=ResponseCode.OK)
 
     def _build_ops(self, request: CombineRequest) -> CombineOps | Histogram:

@@ -305,7 +305,9 @@ CombineModel
           thread nothing is watching.
       * - Success
         - ``CombineOps.exec`` the model publishes
-          ``SaveProcessedScanEvent(processed_scan)``.
+          ``SaveProcessedScanEvent(processed_scan)``, then
+          ``FocusEvent(ids=[processed_scan.uuid])`` so the fresh result
+          replaces the old focus, exactly as selecting its tree row would.
 
    .. code-block:: python
 
@@ -389,13 +391,13 @@ the view works in scan **names**, the model in **uuids**.
         Project->>Broker: publish AddProcessedScanEvent
         Broker-->>Tree: AddProcessedScanEvent
         Tree->>Tree: add_combined() — a row under /Combined
-        User->>Tree: select the Combined row
-        Tree->>Broker: publish FocusEvent(ids)
-        Broker-->>Broker: TaviProjectModel routes it as FocusProcessedScanEvent
+        Model->>Broker: publish FocusEvent([new uuid])
+        Broker-->>Broker: TaviProjectModel clears the focus, then routes it<br/>as FocusProcessedScanEvent (or FocusHistogramEvent for a map)
         Note over Panel: not subscribed — a processed scan<br/>cannot be staged to combine again
 
-Selecting a row under ``/Combined`` focuses the processed scan the same way a
-raw one is focused: ``TaviProjectModel`` publishes ``FocusProcessedScanEvent``,
+A fresh combination or append is focused as soon as it is saved, and selecting
+a row under ``/Combined`` later focuses it again, the same way a raw one is
+focused: ``TaviProjectModel`` publishes ``FocusProcessedScanEvent``,
 ``PlotModel`` answers with a preview plot of its ``default_axis`` — the
 combination's x and y columns — and from there it is staged, edited, saved and
 shown in the data tab like any raw scan (see

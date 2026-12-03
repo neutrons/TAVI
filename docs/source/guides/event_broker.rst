@@ -320,9 +320,9 @@ Event catalog
      - Subscribed by
      - Purpose
    * - ``FocusEvent``
-     - ``ProjectPresenter``
+     - ``ProjectPresenter``, ``CombineModel``
      - ``TaviProjectModel``
-     - Tree selection, as bare uuids
+     - Tree selection, or a freshly combined scan, as bare uuids
    * - ``ClearFocusEvent``
      - ``TaviProjectModel``
      - ``PlotModel``, ``PlotterPresenter``, ``FittingPresenter``,
