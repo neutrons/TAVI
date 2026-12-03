@@ -239,7 +239,7 @@ def _histogram_values(view):
 def test_histogram_default_field_values(view):
     """Start, Stop and Step default to none on both axes, so each measured position gets its own bin."""
     assert view.histogram_z_axis() == "e"
-    assert _histogram_values(view) == ("", "", "", "", "", "")
+    assert _histogram_values(view) == (None,) * 6
 
 
 def test_histogram_blank_edges_show_none_as_a_placeholder(view):
@@ -261,7 +261,7 @@ def test_histogram_fields_report_what_was_typed(view):
         edit.setText(text)
 
     assert view.histogram_z_axis() == "qh"
-    assert _histogram_values(view) == typed
+    assert _histogram_values(view) == (1.5, 2.5, 0.05, -1.0, 8.0, 0.5)
 
 
 def test_histogram_tab_holds_only_its_own_fields(view):
@@ -320,9 +320,9 @@ def test_rebin_note_explains_the_histogram(view):
 
 def test_equal_step_default_field_values(view):
     """Start and Stop default to none, so the grid's edges are read off the data."""
-    assert view.rebin_start() == ""
-    assert view.rebin_stop() == ""
-    assert view.rebin_step() == "0.02"
+    assert view.rebin_start() is None
+    assert view.rebin_stop() is None
+    assert view.rebin_step() == 0.02
 
 
 def test_rebin_note_explains_the_equal_step_bin_edges(view):
@@ -367,7 +367,7 @@ def test_equal_step_blank_edges_show_none_as_a_placeholder(view):
 
 
 def test_tolerance_default_field_value(view):
-    assert view.rebin_tolerance() == "0.02"
+    assert view.rebin_tolerance() == 0.02
 
 
 def test_equal_step_fields_report_what_was_typed(view):
@@ -375,13 +375,41 @@ def test_equal_step_fields_report_what_was_typed(view):
     view.rebin_stop_edit.setText("3.5")
     view.rebin_step_edit.setText("0.1")
 
-    assert (view.rebin_start(), view.rebin_stop(), view.rebin_step()) == ("-1.5", "3.5", "0.1")
+    assert (view.rebin_start(), view.rebin_stop(), view.rebin_step()) == (-1.5, 3.5, 0.1)
 
 
 def test_tolerance_field_reports_what_was_typed(view):
     view.rebin_tolerance_edit.setText("0.005")
 
-    assert view.rebin_tolerance() == "0.005"
+    assert view.rebin_tolerance() == 0.005
+
+
+def test_number_fields_refuse_non_numeric_text(qtbot, view):
+    view.rebin_step_edit.setText("")
+    qtbot.keyClicks(view.rebin_step_edit, "a0.5")
+
+    assert view.rebin_step() == 0.5
+
+
+def test_combine_waits_for_a_half_typed_number_on_the_visible_tab(view):
+    view.add_scans(["scan0001"])
+    view.rebin_tabs.setCurrentIndex(0)
+
+    view.rebin_step_edit.setText("1e")
+    assert not view.combine_btn.isEnabled()
+
+    view.rebin_step_edit.setText("1e2")
+    assert view.combine_btn.isEnabled()
+
+
+def test_a_half_typed_number_on_another_tab_does_not_hold_up_combine(view):
+    view.add_scans(["scan0001"])
+    view.rebin_tabs.setCurrentIndex(0)
+    view.rebin_step_edit.setText("1e")
+
+    view.rebin_tabs.setCurrentIndex(1)
+
+    assert view.combine_btn.isEnabled()
 
 
 def test_tolerance_tab_offers_no_grid_edges(view):
@@ -409,7 +437,7 @@ def test_normalization_defaults_to_mcu(view):
 
 
 def test_multiplication_defaults_to_one(view):
-    assert view.multiplication() == "1"
+    assert view.multiplication() == 1.0
 
 
 def test_column_fields_accept_typed_names(view):
@@ -423,7 +451,31 @@ def test_column_fields_accept_typed_names(view):
 def test_multiplication_reports_what_was_typed(view):
     view.multiplication_edit.setText("2.5")
 
-    assert view.multiplication() == "2.5"
+    assert view.multiplication() == 2.5
+
+
+def test_multiplication_reads_scientific_notation(view):
+    view.multiplication_edit.setText("1e4")
+
+    assert view.multiplication() == 1e4
+
+
+def test_multiplication_refuses_non_numeric_text(qtbot, view):
+    view.multiplication_edit.setText("")
+    qtbot.keyClicks(view.multiplication_edit, "x2")
+
+    assert view.multiplication_edit.text() == "2"
+
+
+def test_combine_waits_for_a_numeric_multiplication(view):
+    view.add_scans(["scan0001"])
+
+    view.multiplication_edit.setText("")
+    assert not view.combine_btn.isEnabled()
+    assert view.append_btn.isEnabled()
+
+    view.multiplication_edit.setText("10")
+    assert view.combine_btn.isEnabled()
 
 
 def test_set_axes_shows_the_named_columns(view):

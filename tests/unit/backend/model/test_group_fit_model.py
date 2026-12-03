@@ -7,6 +7,7 @@ import pytest
 
 from tavi.backend.model.fit_model import FitModel
 from tavi.backend.model.group_fit_model import GroupFitModel, _group_fit_params, _PreparedScan
+from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe
 from tavi.library.data.fit_entry import CosineField, FitResultSummary, FitSpec, ParamField, PeakField, PeakResult
 from tavi.library.data.group_fit_entry import (
     GroupFitRequest,
@@ -89,6 +90,7 @@ def make_processed_scan(uuid_val, center=0.0) -> ProcessedScan:
         metadata=ScanMetadata(),
         tavimeta=make_metadata(uuid_val),
         prov=Provenance(raw_file="", contributing_scans={UUID(value=uuid_val): 1}),
+        recipe=CombineRecipe(sources=[], columns=[], settings=AppendSettings()),
     )
 
 

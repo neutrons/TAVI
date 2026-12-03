@@ -8,6 +8,7 @@ import pytest
 from tavi.backend.model.plot_model import PlotModel
 from tavi.backend.model.plot_resolver import scans_for_plots
 from tavi.backend.model.tavi_project_model import TaviProjectModel
+from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe, HistogramSettings
 from tavi.library.data.enum.filter_operator import FilterOperator
 from tavi.library.data.enum.filter_scope import FilterScope
 from tavi.library.data.filter import FilterCriterion, ScanFilter
@@ -24,6 +25,7 @@ from tavi.library.data.fit_entry import (
     PeakResult,
 )
 from tavi.library.data.model_response import ResponseCode
+from tavi.library.data.normalization import Normalization
 from tavi.library.data.plot import Plot, PlotSeries
 from tavi.library.data.scan import (
     UUID,
@@ -57,8 +59,8 @@ from tavi.meta.event.type.presenter_event import (
     FocusEvent,
     FocusFitEvent,
     FocusFitSummaryEvent,
-    FocusPlotEvent,
     FocusHistogramEvent,
+    FocusPlotEvent,
     FocusProcessedScanEvent,
     FocusRawScanEvent,
     RecomputeFitEvent,
@@ -85,7 +87,7 @@ def make_raw_scan(uuid_val="scan-001"):
         metadata=ScanMetadata(),
         tavimeta=TaviMetadata(
             default_axis=("qh", "en"),
-            normalization=("monitor", 1.0),
+            normalization=Normalization(column="monitor", value=1.0),
             friendly_name="test_scan",
             friendly_path="/exp1",
         ),
@@ -100,6 +102,7 @@ def make_processed_scan(uuid_val="combined-001"):
         metadata=ScanMetadata(),
         tavimeta=TaviMetadata(default_axis=("qh", "en"), friendly_name="scan1+scan2", friendly_path=""),
         prov=Provenance(raw_file="", contributing_scans={UUID(value="scan-001"): 1, UUID(value="scan-002"): 1}),
+        recipe=CombineRecipe(sources=[], columns=[], settings=AppendSettings()),
     )
 
 
@@ -109,7 +112,10 @@ def make_histogram(uuid_val="hist-001", name="scan1+scan2_hist_normmonitor") -> 
         data=ScanData(data={"qh": [1.0, 2.0], "en": [0.0, 1.0], "detector": [4.0, 9.0], "monitor": [1.0, 1.0]}),
         metadata=ScanMetadata(),
         tavimeta=TaviMetadata(
-            default_axis=("qh", "en"), friendly_name=name, friendly_path="", normalization=("monitor", np.ones((2, 2)))
+            default_axis=("qh", "en"),
+            friendly_name=name,
+            friendly_path="",
+            normalization=Normalization(column="monitor", value=1.0),
         ),
         prov=Provenance(raw_file="", contributing_scans={UUID(value="scan-001"): 1}),
         intensity_name="detector",
@@ -120,6 +126,12 @@ def make_histogram(uuid_val="hist-001", name="scan1+scan2_hist_normmonitor") -> 
         intensity=np.array([[4.0, np.nan], [np.nan, 9.0]]),
         error=np.array([[2.0, np.nan], [np.nan, 3.0]]),
         counts=np.array([[1, 0], [0, 1]]),
+        recipe=CombineRecipe(
+            sources=[],
+            columns=[],
+            settings=HistogramSettings(x_edges=[0.5, 1.5, 2.5], y_edges=[-0.5, 0.5, 1.5], normalization=Normalization(column="monitor")),
+        ),
+        norm_sums=np.ones((2, 2)),
     )
 
 

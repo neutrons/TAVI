@@ -12,6 +12,7 @@ import numpy as np
 from tavi.backend.classification.rule_based_classifier import RuleBasedClassifier
 from tavi.backend.classification.rule_set.ornl_spice_rule_set import ORNLSpiceRuleSet
 from tavi.library.data.enum.raw_scan_type import RawScanType
+from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import UUID, Provenance, RawScan, Scan, ScanData, ScanMetadata, TaviMetadata
 from tavi.library.data.tavi_data import TaviData
 from tavi.library.experiment.peak import DataPoint, MotorAngles
@@ -229,7 +230,7 @@ class ORNLSpiceLoader(AbstractLoader):
             default_axis=(_normalize_col_name(def_x.strip()), _normalize_col_name(def_y.strip())),
             friendly_name=friendly_name,
             friendly_path=friendly_path,
-            normalization=(preset_channel, preset_value),
+            normalization=Normalization(column=preset_channel, value=preset_value),
         )
 
     def parse_scan_values(self, file_path: str) -> ScanData:

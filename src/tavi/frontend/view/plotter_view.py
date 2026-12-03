@@ -225,7 +225,7 @@ class Plot1DView(QWidget):
         hist = self._histogram
         # Grids are (n_x, n_y); pcolormesh wants rows along y. NaN (empty) bins are left blank.
         mesh = ax.pcolormesh(hist.x_edges, hist.y_edges, np.asarray(hist.intensity).T, shading="flat")
-        norm_name = hist.tavimeta.normalization[0] if hist.tavimeta.normalization else None
+        norm_name = hist.tavimeta.normalization.column if hist.tavimeta.normalization else None
         label = f"{hist.intensity_name} / {norm_name}" if norm_name else hist.intensity_name
         self._colorbar = self.canvas.figure.colorbar(mesh, ax=ax, label=label)
         x_name, y_name = hist.tavimeta.default_axis

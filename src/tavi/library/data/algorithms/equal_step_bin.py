@@ -4,6 +4,8 @@ import math
 from typing import Optional, Sequence
 
 from tavi.library.data.algorithms.append_ops import AppendOp
+from tavi.library.data.combine_recipe import CombineRecipe, EqualStepSettings, sources_in_order
+from tavi.library.data.normalization import Normalization
 from tavi.library.data.process_op import ERROR_COLUMN, ProcessOps, _norm_suffix
 from tavi.library.data.scan import (
     UUID,
@@ -118,7 +120,7 @@ class EqualStepRebinOps(ProcessOps):
 
         The result carries every requested column plus ``error``, every origin at weight 1
         in ``prov.contributing_scans`` (bins weight points, not origins), and records
-        ``norm`` and ``multiplication`` in ``tavimeta.normalization``. Storing it is the
+        ``norm`` and ``multiplication`` in ``tavimeta.normalization`` and the settings in ``recipe``. Storing it is the
         caller's job.
         """
         self.validate()
@@ -129,7 +131,15 @@ class EqualStepRebinOps(ProcessOps):
         appended.data = ScanData(data=self._bin_equal_step(appended.data.data))
         suffix = _norm_suffix(self.norm, self.multiplication)
         appended.tavimeta.friendly_name = f"{appended.tavimeta.friendly_name}_rebin{self.step}{suffix}"
-        appended.tavimeta.normalization = (self.norm, self.multiplication)
+        normalization = Normalization(column=self.norm, value=self.multiplication)
+        appended.tavimeta.normalization = normalization
+        appended.recipe = CombineRecipe(
+            sources=sources_in_order(self.uuids),
+            columns=list(self.columns),
+            settings=EqualStepSettings(
+                step=self.step, start=self.start, finish=self.finish, normalization=normalization
+            ),
+        )
         return appended
 
     def _bin_equal_step(self, appended_data: dict[str, list[float]]) -> dict[str, list[float]]:

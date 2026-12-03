@@ -7,6 +7,7 @@ from tavi.library.data.algorithms.bin_by_tol import ToleranceRebinOps
 from tavi.library.data.algorithms.equal_step_bin import EqualStepRebinOps
 from tavi.library.data.combine import CombineOps
 from tavi.library.data.enum.rebin_mode import RebinMode
+from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import UUID, ProcessedScan, Provenance, RawScan, ScanData, ScanMetadata, TaviMetadata
 from tavi.library.data.tavi_data import TaviData
 
@@ -25,7 +26,10 @@ def make_raw_scan(
         data=ScanData(data=data if data is not None else {"qh": [1.0], "detector": [100.0], "monitor": [1000.0]}),
         metadata=ScanMetadata(),
         tavimeta=TaviMetadata(
-            default_axis=default_axis, friendly_name=name, friendly_path="/IPTS-1", normalization=("monitor", 1.0)
+            default_axis=default_axis,
+            friendly_name=name,
+            friendly_path="/IPTS-1",
+            normalization=Normalization(column="monitor", value=1.0),
         ),
         prov=Provenance(raw_file=f"{name}.dat", contributing_scans={UUID(value=uuid_val): 1}),
     )
@@ -101,7 +105,7 @@ def test_combine_passes_the_grid_and_the_scale_through_to_the_equal_step_rebin()
     ).exec()
 
     assert combined.data.data == direct.data.data
-    assert combined.tavimeta.normalization == ("monitor", 1e4)
+    assert combined.tavimeta.normalization == Normalization(column="monitor", value=1e4)
 
 
 def test_combine_merges_two_scans_across_their_seam():

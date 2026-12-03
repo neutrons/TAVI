@@ -1,43 +1,86 @@
-"""What a user asked a combination to be, before anything is parsed or run."""
+"""What a user asked a combination to be, validated as it is built."""
 
-from pydantic import BaseModel, ConfigDict
+from typing import Optional
 
+from pydantic import BaseModel, Field, model_validator
+
+from tavi.library.data.combine_recipe import (
+    AppendSettings,
+    ColumnName,
+    EqualStepSettings,
+    FiniteFloat,
+    ModeSettings,
+    PositiveFloat,
+    ToleranceSettings,
+    Weighting,
+    check_ordered,
+)
 from tavi.library.data.enum.rebin_mode import RebinMode
-from tavi.library.data.scan import UUID
+from tavi.library.data.enum_union import enum_tagged_union
+from tavi.library.data.identifier import UUID
+
+
+class AxisGrid(BaseModel):
+    """
+    One histogram map axis's Start/Stop/Step, as the panel asks for it; any of them may be left out.
+
+    A blank Start or Stop is read off the data. A blank Step lays one bin per measured position.
+    """
+
+    start: Optional[FiniteFloat] = None
+    stop: Optional[FiniteFloat] = None
+    step: Optional[PositiveFloat] = None
+
+    @model_validator(mode="after")
+    def _edges_are_ordered(self) -> "AxisGrid":
+        check_ordered(self.start, self.stop, "Start", "Stop")
+        return self
+
+
+class HistogramGridRequest(ModeSettings):
+    """
+    A histogram as asked for: the counts column, its normalization and a grid rule per map axis.
+
+    Unlike the other modes, what is asked for is not what is recorded: ``CombineModel`` reads
+    the data to resolve each axis's rule into the edges ``HistogramSettings`` keeps.
+    """
+
+    mode: RebinMode = Field(default=RebinMode.HISTOGRAM, frozen=True)
+    z_axis: ColumnName
+    normalization: Weighting
+    x: AxisGrid = Field(default_factory=AxisGrid)
+    y: AxisGrid = Field(default_factory=AxisGrid)
+
+
+#: One mode's settings, as the visible tab of the Combine panel describes them. The 1D modes
+#: are asked for exactly as they are recorded, so they share the recipe's settings models.
+CombineRequestSettings = enum_tagged_union(
+    "mode",
+    {
+        RebinMode.NONE: AppendSettings,
+        RebinMode.TOLERANCE: ToleranceSettings,
+        RebinMode.EQUAL_STEP: EqualStepSettings,
+        RebinMode.HISTOGRAM: HistogramGridRequest,
+    },
+)
 
 
 class CombineRequest(BaseModel):
     """
-    What the user asked a combination to be, as they expressed it.
+    What the user asked a combination to be: its origins, its axes and one mode's settings.
 
-    The numbers are the text they were typed as, and the model that runs this parses them, so a
-    half-typed field is reported as the error it is rather than refused at the request's door.
-    ``rebin_mode`` names which of them the combination actually reads: a tolerance, or a step and
-    the grid edges, or a 2D grid over ``x_axis`` and ``z_axis`` for a histogram, or - for a plain
-    append - none of them.
+    Every value is typed and checked as the request is built, so one that cannot describe a
+    combination is refused there. Only the chosen mode's settings are carried, so a value left
+    in another tab of the panel never reaches the combination. What is left to the model is what
+    needs the data: that the origins carry the columns, and a histogram grid read off the points.
     """
 
-    source_scan_uuids: list[UUID]
-    x_axis: str
-    y_axis: str
-    # The column the rebins weigh by - the monitor or time the points were counted against.
-    # Blank is no normalization, which only an append may ask for.
-    normalization: str = ""
-    multiplication: str = "1"
-    rebin_mode: RebinMode = RebinMode.NONE
-    tolerance: str = ""
-    step: str = ""
-    # Blank edges leave the grid to the data, which is what ``CombineOps`` reads ``None`` as.
-    start: str = ""
-    finish: str = ""
-    # The histogram's second map axis and its grid, one Start/Stop/Step per map axis; blank
-    # edges are read off the data, as for the 1D equal-step grid.
-    z_axis: str = ""
-    x_start: str = ""
-    x_stop: str = ""
-    x_step: str = ""
-    y_start: str = ""
-    y_stop: str = ""
-    y_step: str = ""
+    source_scan_uuids: list[UUID] = Field(min_length=1)
+    x_axis: ColumnName
+    y_axis: ColumnName
+    settings: CombineRequestSettings = Field(default_factory=AppendSettings)
 
-    model_config = ConfigDict(arbitrary_types_allowed=True)
+    @property
+    def rebin_mode(self) -> RebinMode:
+        """Which combination is asked for."""
+        return self.settings.mode

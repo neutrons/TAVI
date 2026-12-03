@@ -6,6 +6,8 @@ from typing import Sequence
 import numpy as np
 
 from tavi.library.data.algorithms.append_ops import AppendOp
+from tavi.library.data.combine_recipe import CombineRecipe, ToleranceSettings, sources_in_order
+from tavi.library.data.normalization import Normalization
 from tavi.library.data.process_op import ERROR_COLUMN, ProcessOps, _norm_suffix
 from tavi.library.data.scan import (
     UUID,
@@ -108,7 +110,7 @@ class ToleranceRebinOps(ProcessOps):
 
         The result carries every requested column plus ``error``, every origin at weight 1
         in ``prov.contributing_scans`` (the merge weights points, not origins), and records
-        ``norm`` and ``multiplication`` in ``tavimeta.normalization``. Storing it is the
+        ``norm`` and ``multiplication`` in ``tavimeta.normalization`` and the settings in ``recipe``. Storing it is the
         caller's job.
         """
         self.validate()
@@ -119,7 +121,13 @@ class ToleranceRebinOps(ProcessOps):
         appended.data = ScanData(data=self._bin_by_tol(appended.data.data))
         suffix = _norm_suffix(self.norm, self.multiplication)
         appended.tavimeta.friendly_name = f"{appended.tavimeta.friendly_name}_tol{self.tol}{suffix}"
-        appended.tavimeta.normalization = (self.norm, self.multiplication)
+        normalization = Normalization(column=self.norm, value=self.multiplication)
+        appended.tavimeta.normalization = normalization
+        appended.recipe = CombineRecipe(
+            sources=sources_in_order(self.uuids),
+            columns=list(self.columns),
+            settings=ToleranceSettings(tol=self.tol, normalization=normalization),
+        )
         return appended
 
     def _bin_by_tol(self, appended_data: dict[str, list[float]]) -> dict[str, list[float]]:

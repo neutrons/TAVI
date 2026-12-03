@@ -6,7 +6,9 @@ from matplotlib.collections import QuadMesh
 from qtpy.QtCore import Qt
 
 from tavi.frontend.view.plotter_view import Plot1DView
+from tavi.library.data.combine_recipe import CombineRecipe, HistogramSettings
 from tavi.library.data.fit_entry import FitCurve, FitSummary, FitSummaryPoint
+from tavi.library.data.normalization import Normalization
 from tavi.library.data.plot import PlotFields, PlotSeries
 from tavi.library.data.scan import UUID, HistogramData, Provenance, ScanData, ScanMetadata, TaviMetadata
 
@@ -24,7 +26,10 @@ def make_histogram(uuid_val="hist-001", name="scan1+scan2_hist_normmonitor") -> 
         data=ScanData(data={"qh": [1.0, 2.0], "en": [0.0, 1.0], "detector": [4.0, 9.0], "monitor": [1.0, 1.0]}),
         metadata=ScanMetadata(),
         tavimeta=TaviMetadata(
-            default_axis=("qh", "en"), friendly_name=name, friendly_path="", normalization=("monitor", np.ones((2, 2)))
+            default_axis=("qh", "en"),
+            friendly_name=name,
+            friendly_path="",
+            normalization=Normalization(column="monitor", value=1.0),
         ),
         prov=Provenance(raw_file="", contributing_scans={UUID(value="scan-001"): 1}),
         intensity_name="detector",
@@ -35,6 +40,12 @@ def make_histogram(uuid_val="hist-001", name="scan1+scan2_hist_normmonitor") -> 
         intensity=np.array([[4.0, np.nan], [np.nan, 9.0]]),
         error=np.array([[2.0, np.nan], [np.nan, 3.0]]),
         counts=np.array([[1, 0], [0, 1]]),
+        recipe=CombineRecipe(
+            sources=[],
+            columns=[],
+            settings=HistogramSettings(x_edges=[0.5, 1.5, 2.5], y_edges=[-0.5, 0.5, 1.5], normalization=Normalization(column="monitor")),
+        ),
+        norm_sums=np.ones((2, 2)),
     )
 
 

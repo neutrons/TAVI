@@ -1,8 +1,9 @@
 """Combine view widget."""
 
-from typing import Any
+from typing import Any, Optional
 
-from qtpy.QtCore import Signal
+from qtpy.QtCore import QLocale, Signal
+from qtpy.QtGui import QDoubleValidator
 from qtpy.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -27,6 +28,20 @@ class CombineView(QWidget):
 
     # Tab order, so the visible tab names the mode without the two having to be kept in step by hand.
     _REBIN_MODE_BY_TAB = (RebinMode.EQUAL_STEP, RebinMode.TOLERANCE, RebinMode.HISTOGRAM)
+
+    # The number fields on each tab, in tab order, so Combine can wait on only the visible tab's.
+    _TAB_NUMBER_EDITS = (
+        ("rebin_start_edit", "rebin_stop_edit", "rebin_step_edit"),
+        ("rebin_tolerance_edit",),
+        (
+            "histogram_x_start_edit",
+            "histogram_x_stop_edit",
+            "histogram_x_step_edit",
+            "histogram_y_start_edit",
+            "histogram_y_stop_edit",
+            "histogram_y_step_edit",
+        ),
+    )
 
     # How each rebin lays out its bins, shown beneath the tabs for whichever one is visible.
     REBIN_NOTES = {
@@ -63,6 +78,11 @@ class CombineView(QWidget):
         # Which scans leave is decided by the list's own selection, so the button has nothing to
         # act on until something is selected.
         self.scan_list.itemSelectionChanged.connect(self._update_buttons_enabled)
+        # A half-typed number ("-", "1e") is not yet one, so Combine waits for it; only the
+        # visible tab's fields count, since the others are not sent.
+        for edit in self._number_edits():
+            edit.textChanged.connect(self._update_buttons_enabled)
+        self.rebin_tabs.currentChanged.connect(self._update_buttons_enabled)
         # AutoConnection: direct call on the GUI thread (tests), queued hop when emitted from
         # a worker thread.
         self.add_scans_signal.connect(self._add_scans)
@@ -119,6 +139,7 @@ class CombineView(QWidget):
         # only an append may ask for.
         self.normalization_combo = typed_column_combo("mcu")
         self.multiplication_edit = QLineEdit("1")
+        _accept_numbers(self.multiplication_edit)
 
         controls = QFormLayout()
         # Lets a field drop below its label instead of holding the panel open at label + field.
@@ -206,10 +227,11 @@ class CombineView(QWidget):
 
     @staticmethod
     def _number_edit(default: str, placeholder: str = "") -> QLineEdit:
-        """A field holding one number - sized for one rather than stretching across the panel."""
+        """A field holding one number - sized for one rather than stretching across the panel - that only takes one."""
         edit = QLineEdit(default)
         edit.setPlaceholderText(placeholder)
         edit.setFixedWidth(70)
+        _accept_numbers(edit)
         return edit
 
     @classmethod
@@ -269,9 +291,9 @@ class CombineView(QWidget):
         """Return the column the combination weighs by, as typed; blank is no normalization."""
         return self.normalization_combo.currentText()
 
-    def multiplication(self) -> str:
-        """Return the scale applied to the normalized counts, as typed."""
-        return self.multiplication_edit.text()
+    def multiplication(self) -> Optional[float]:
+        """Return the scale applied to the normalized counts, or None if blank."""
+        return _number(self.multiplication_edit)
 
     def _column_combos(self) -> tuple[QComboBox, ...]:
         return (self.y_axis_combo, self.x_axis_combo, self.normalization_combo, self.histogram_z_axis_combo)
@@ -280,49 +302,49 @@ class CombineView(QWidget):
         """Return the rebin the visible tab asks for."""
         return self._REBIN_MODE_BY_TAB[self.rebin_tabs.currentIndex()]
 
-    def rebin_start(self) -> str:
-        """Return the equal-step grid's lower edge, as typed."""
-        return self.rebin_start_edit.text()
+    def rebin_start(self) -> Optional[float]:
+        """Return the equal-step grid's lower edge, or None if blank."""
+        return _number(self.rebin_start_edit)
 
-    def rebin_stop(self) -> str:
-        """Return the equal-step grid's upper edge, as typed."""
-        return self.rebin_stop_edit.text()
+    def rebin_stop(self) -> Optional[float]:
+        """Return the equal-step grid's upper edge, or None if blank."""
+        return _number(self.rebin_stop_edit)
 
-    def rebin_step(self) -> str:
-        """Return the equal-step grid's step, as typed."""
-        return self.rebin_step_edit.text()
+    def rebin_step(self) -> Optional[float]:
+        """Return the equal-step grid's step, or None if blank."""
+        return _number(self.rebin_step_edit)
 
-    def rebin_tolerance(self) -> str:
-        """Return the tolerance points are grouped within, as typed."""
-        return self.rebin_tolerance_edit.text()
+    def rebin_tolerance(self) -> Optional[float]:
+        """Return the tolerance points are grouped within, or None if blank."""
+        return _number(self.rebin_tolerance_edit)
 
     def histogram_z_axis(self) -> str:
         """Return the column the histogram sums into its bins as counts, as typed."""
         return self.histogram_z_axis_combo.currentText()
 
-    def histogram_x_start(self) -> str:
-        """Return the histogram grid's lower edge along X-Axis, as typed."""
-        return self.histogram_x_start_edit.text()
+    def histogram_x_start(self) -> Optional[float]:
+        """Return the histogram grid's lower edge along X-Axis, or None if blank."""
+        return _number(self.histogram_x_start_edit)
 
-    def histogram_x_stop(self) -> str:
-        """Return the histogram grid's upper edge along X-Axis, as typed."""
-        return self.histogram_x_stop_edit.text()
+    def histogram_x_stop(self) -> Optional[float]:
+        """Return the histogram grid's upper edge along X-Axis, or None if blank."""
+        return _number(self.histogram_x_stop_edit)
 
-    def histogram_x_step(self) -> str:
-        """Return the histogram's bin width along X-Axis, as typed."""
-        return self.histogram_x_step_edit.text()
+    def histogram_x_step(self) -> Optional[float]:
+        """Return the histogram's bin width along X-Axis, or None if blank."""
+        return _number(self.histogram_x_step_edit)
 
-    def histogram_y_start(self) -> str:
-        """Return the histogram grid's lower edge along Y-Axis, as typed."""
-        return self.histogram_y_start_edit.text()
+    def histogram_y_start(self) -> Optional[float]:
+        """Return the histogram grid's lower edge along Y-Axis, or None if blank."""
+        return _number(self.histogram_y_start_edit)
 
-    def histogram_y_stop(self) -> str:
-        """Return the histogram grid's upper edge along Y-Axis, as typed."""
-        return self.histogram_y_stop_edit.text()
+    def histogram_y_stop(self) -> Optional[float]:
+        """Return the histogram grid's upper edge along Y-Axis, or None if blank."""
+        return _number(self.histogram_y_stop_edit)
 
-    def histogram_y_step(self) -> str:
-        """Return the histogram's bin width along Y-Axis, as typed."""
-        return self.histogram_y_step_edit.text()
+    def histogram_y_step(self) -> Optional[float]:
+        """Return the histogram's bin width along Y-Axis, or None if blank."""
+        return _number(self.histogram_y_step_edit)
 
     def clear_scans(self) -> None:
         """Remove every raw scan name from the list."""
@@ -360,4 +382,31 @@ class CombineView(QWidget):
         self.remove_scans_btn.setEnabled(bool(self.scan_list.selectedItems()))
         listed = self.scan_list.count() > 0
         self.append_btn.setEnabled(listed)
-        self.combine_btn.setEnabled(listed)
+        # Append reads none of these, so only Combine waits on them.
+        self.combine_btn.setEnabled(listed and self._numbers_complete())
+
+    def _number_edits(self) -> tuple[QLineEdit, ...]:
+        return (self.multiplication_edit, *(edit for edits in self._TAB_NUMBER_EDITS for edit in self._edits(edits)))
+
+    def _edits(self, names: tuple[str, ...]) -> tuple[QLineEdit, ...]:
+        return tuple(getattr(self, name) for name in names)
+
+    def _numbers_complete(self) -> bool:
+        """Whether the scale holds a number and each of the visible tab's fields holds one or is blank."""
+        visible = self._edits(self._TAB_NUMBER_EDITS[self.rebin_tabs.currentIndex()])
+        return self.multiplication_edit.hasAcceptableInput() and all(
+            not edit.text() or edit.hasAcceptableInput() for edit in visible
+        )
+
+
+def _accept_numbers(edit: QLineEdit) -> None:
+    """Let ``edit`` hold only a number, read the same whatever the desktop's decimal mark."""
+    validator = QDoubleValidator(edit)
+    validator.setLocale(QLocale.c())
+    edit.setValidator(validator)
+
+
+def _number(edit: QLineEdit) -> Optional[float]:
+    """The number ``edit`` holds, or None if it is blank."""
+    text = edit.text().strip()
+    return float(text) if text else None
