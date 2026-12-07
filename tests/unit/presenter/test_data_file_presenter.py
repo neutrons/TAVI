@@ -5,15 +5,15 @@ from unittest.mock import MagicMock
 import numpy as np
 import pytest
 
-from tavi.frontend.presenter.data_file_presenter import DataFilePresenter, combine_summary
+from tavi.frontend.presenter.data_file_presenter import DataFilePresenter
 from tavi.frontend.view.data_file_view import DataFileView
-from tavi.library.data.combine_recipe import (
-    AppendSettings,
-    CombineRecipe,
-    EqualStepSettings,
-    HistogramSettings,
-    ToleranceSettings,
-    sources_in_order,
+from tavi.library.data.combine_recipe import CombineRecipe, HistogramSettings, ToleranceSettings, sources_in_order
+from tavi.library.data.combine_request import (
+    REQUEST_CATEGORY,
+    AxisGrid,
+    CombineRequest,
+    HistogramGridRequest,
+    ToleranceRequest,
 )
 from tavi.library.data.fit_entry import FitSummary, FitSummaryPoint
 from tavi.library.data.normalization import Normalization
@@ -232,7 +232,14 @@ def test_clear_focus_forgets_the_shown_summary(presenter, qtbot):
 
 SOURCE_A = UUID(value="scan-001")
 SOURCE_B = UUID(value="scan-002")
-NAMES = {SOURCE_A: "HB1A_scan0001", SOURCE_B: "HB1A_scan0002"}
+NAMES = ["HB1A_scan0001", "HB1A_scan0002"]
+TOLERANCE = ToleranceRequest(tol=0.05, normalization=Normalization(column="monitor", value=10000))
+
+
+def make_request_metadata(settings=TOLERANCE, x_axis="qh", y_axis="detector") -> ScanMetadata:
+    """The metadata CombineModel files on a result: the request it ran, with its sources' names."""
+    request = CombineRequest(source_scan_uuids=[SOURCE_A, SOURCE_B], x_axis=x_axis, y_axis=y_axis, settings=settings)
+    return request.as_metadata(NAMES)
 
 
 def make_recipe(settings=None, columns=("qh", "detector", "monitor")) -> CombineRecipe:
@@ -245,13 +252,8 @@ def make_combined_scan(uuid_val="combined-001", recipe=None) -> ProcessedScan:
     return ProcessedScan(
         uuid=UUID(value=uuid_val),
         data=ScanData(data={"qh": [1.0, 2.0], "detector": [3.0, 4.0]}),
-        metadata=ScanMetadata(),
-        tavimeta=TaviMetadata(
-            default_axis=("qh", "detector"),
-            friendly_name="scan1+scan2",
-            friendly_path="",
-            normalization=Normalization(column="monitor", value=10000),
-        ),
+        metadata=make_request_metadata(),
+        tavimeta=TaviMetadata(default_axis=("qh", "detector"), friendly_name="scan1+scan2", friendly_path=""),
         prov=Provenance(raw_file="", contributing_scans={SOURCE_A: 1, SOURCE_B: 1}),
         recipe=make_recipe() if recipe is None else recipe,
     )
@@ -261,7 +263,12 @@ def make_histogram(uuid_val="hist-001") -> HistogramData:
     return HistogramData(
         uuid=UUID(value=uuid_val),
         data=ScanData(),
-        metadata=ScanMetadata(),
+        metadata=make_request_metadata(
+            HistogramGridRequest(
+                z_axis="detector", normalization=Normalization(column="monitor"), x=AxisGrid(step=1.0)
+            ),
+            y_axis="en",
+        ),
         tavimeta=TaviMetadata(
             default_axis=("qh", "en"),
             friendly_name="scan1+scan2_hist",
@@ -289,71 +296,33 @@ def metadata_tabs(view) -> list[str]:
     return [view.meta_tabs.tabText(i) for i in range(view.meta_tabs.count())]
 
 
-def test_combine_summary_lists_mode_settings_normalization_columns_and_sources():
-    assert combine_summary(make_combined_scan(), NAMES) == {
-        "mode": "Tolerance rebin",
-        "tolerance": 0.05,
-        "normalization": "per 10000 monitor",
-        "columns": "qh, detector, monitor",
-        "source 1": "HB1A_scan0001",
-        "source 2": "HB1A_scan0002",
-    }
+def metadata_rows(view, tab=0) -> dict[str, str]:
+    table = view.meta_tabs.widget(tab)
+    return {table.item(row, 0).text(): table.item(row, 1).text() for row in range(table.rowCount())}
 
 
-def test_combine_summary_of_an_append_has_no_weighting():
-    scan = make_combined_scan(recipe=make_recipe(AppendSettings(), columns=("qh", "detector")))
-
-    summary = combine_summary(scan, NAMES)
-
-    assert summary["mode"] == "Append"
-    assert "normalization" not in summary
-
-
-def test_combine_summary_says_an_edge_left_out_is_read_off_the_data():
-    scan = make_combined_scan(recipe=make_recipe(EqualStepSettings(step=0.1, start=0.0)))
-
-    summary = combine_summary(scan, NAMES)
-
-    assert (summary["step"], summary["start"], summary["stop"]) == (0.1, 0.0, "from data")
-
-
-def test_combine_summary_describes_a_histograms_grid():
-    summary = combine_summary(make_histogram(), NAMES)
-
-    assert summary["mode"] == "2D histogram"
-    assert summary["x bins"] == "2 bins, 0.5 to 2.5"
-
-
-def test_combine_summary_shows_a_removed_source_by_uuid():
-    summary = combine_summary(make_combined_scan(), {SOURCE_A: "HB1A_scan0001"})
-
-    assert summary["source 2"] == "scan-002 (removed)"
-
-
-def test_sync_stage_of_a_combined_scan_shows_its_values_and_a_combine_tab(presenter):
+def test_sync_stage_of_a_combined_scan_shows_its_values_and_its_request(presenter):
     scan = make_combined_scan()
 
-    presenter.handle_sync_stage(
-        SyncStageEvent(series=[make_series(scan.uuid.value)], scans={scan.uuid: scan}, origin_names=NAMES)
-    )
+    presenter.handle_sync_stage(SyncStageEvent(series=[make_series(scan.uuid.value)], scans={scan.uuid: scan}))
 
     view = presenter._view
     assert [view.data_table.horizontalHeaderItem(i).text() for i in range(2)] == ["qh", "detector"]
-    assert metadata_tabs(view) == ["Combine"]
-    combine_tab = view.meta_tabs.widget(0)
-    rows = {combine_tab.item(r, 0).text(): combine_tab.item(r, 1).text() for r in range(combine_tab.rowCount())}
-    assert rows["source 1"] == "HB1A_scan0001"
-    assert rows["tolerance"] == "0.05"
+    assert metadata_tabs(view) == [REQUEST_CATEGORY]
+    rows = metadata_rows(view)
+    assert rows["source_scan_names"] == str(NAMES)
+    assert rows["tol"] == "0.05"
 
 
-def test_histogram_focus_shows_one_row_per_bin_and_a_combine_tab(presenter, qtbot):
+def test_histogram_focus_shows_one_row_per_bin_and_its_request(presenter, qtbot):
     with qtbot.waitSignal(presenter._view.histogram_focus_changed, timeout=1000):
-        EventBroker().publish(FocusHistogramEvent(histograms=[make_histogram()], origin_names=NAMES))
+        EventBroker().publish(FocusHistogramEvent(histograms=[make_histogram()]))
 
     view = presenter._view
     assert view.data_table.rowCount() == 4
     assert view.data_table.horizontalHeaderItem(2).text() == "detector"
-    assert metadata_tabs(view) == ["Combine"]
+    assert metadata_tabs(view) == [REQUEST_CATEGORY]
+    assert metadata_rows(view)["x.step"] == "1.0"
 
 
 def test_removing_the_shown_histogram_empties_the_tab(presenter, qtbot):

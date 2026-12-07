@@ -1,6 +1,5 @@
 """Scan object."""
 
-from collections.abc import Iterable, Mapping
 from typing import Annotated, Any, Dict, List, Literal, Optional, Tuple
 
 import numpy as np
@@ -226,20 +225,3 @@ class HistogramData(ProcessedScan):
 #: A stored processed scan read back as the class its ``dimension`` names, so a saved histogram
 #: does not load as a plain ``ProcessedScan`` and lose its map.
 StoredProcessedScan = Annotated[ProcessedScan | HistogramData, Field(discriminator="dimension")]
-
-
-def origin_names(scans: Iterable[Scan], pool: Mapping[UUID, Scan]) -> dict[UUID, str]:
-    """
-    Friendly names, by uuid, of the scans each combined scan in ``scans`` was made from, as ``pool`` now names them.
-
-    Covers every source of each recipe. An origin no longer in ``pool`` is left out: a combined
-    scan outlives the scans it was made from.
-    """
-    names: dict[UUID, str] = {}
-    for scan in scans:
-        if not isinstance(scan, (ProcessedScan, HistogramData)):
-            continue
-        for uuid in scan.recipe.source_scan_uuids:
-            if uuid in pool:
-                names[uuid] = pool[uuid].tavimeta.friendly_name
-    return names

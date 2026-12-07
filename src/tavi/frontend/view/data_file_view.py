@@ -26,8 +26,7 @@ class DataFileView(QWidget):
 
     title_changed = Signal(str)
     scan_focus_changed = Signal(object)
-    combined_scan_focus_changed = Signal(object, object)
-    histogram_focus_changed = Signal(object, object)
+    histogram_focus_changed = Signal(object)
     fit_summary_focus_changed = Signal(object)
 
     def __init__(self, parent: Any = None) -> None:
@@ -37,7 +36,6 @@ class DataFileView(QWidget):
         # AutoConnection: direct call on the GUI thread (tests), queued hop when emitted from
         # a worker thread (PlotModel/TaviProjectModel running behind their Proxy).
         self.scan_focus_changed.connect(self._apply_scan_focus)
-        self.combined_scan_focus_changed.connect(self._apply_combined_scan_focus)
         self.histogram_focus_changed.connect(self._apply_histogram_focus)
         self.fit_summary_focus_changed.connect(self._apply_fit_summary_focus)
 
@@ -159,13 +157,9 @@ class DataFileView(QWidget):
             return
         self._show(scan.data.data, scan.metadata.by_category(), scan.tavimeta.friendly_name)
 
-    def _apply_combined_scan_focus(self, scan: Any, summary: dict[str, Any]) -> None:
-        """Show a combined scan like any scan, with what it was combined from as its first metadata tab."""
-        self._show(scan.data.data, {"Combine": summary, **scan.metadata.by_category()}, scan.tavimeta.friendly_name)
-
-    def _apply_histogram_focus(self, histogram: Any, summary: dict[str, Any]) -> None:
-        """Show a 2D map one row per bin, with what it was binned from as its metadata."""
-        self._show(histogram.columns(), {"Combine": summary}, histogram.tavimeta.friendly_name)
+    def _apply_histogram_focus(self, histogram: Any) -> None:
+        """Show a 2D map one row per bin, with its metadata."""
+        self._show(histogram.columns(), histogram.metadata.by_category(), histogram.tavimeta.friendly_name)
 
     def _apply_fit_summary_focus(self, summary: Any) -> None:
         """Show a group fit summary as a table of its points, with what it summarizes as metadata."""

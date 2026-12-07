@@ -1,7 +1,7 @@
 import unittest
 
 from tavi.backend.model.plot_model import PlotModel
-from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe, sources_in_order
+from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe
 from tavi.library.data.normalization import Normalization
 from tavi.library.data.plot import Plot, PlotFields, PlotSeries
 from tavi.library.data.scan import UUID, ProcessedScan, Provenance, RawScan, ScanData, ScanMetadata, TaviMetadata
@@ -1108,23 +1108,6 @@ class TestPlotModelProcessedScans(unittest.TestCase):
         self.broker.publish(FocusProcessedScanEvent(scans=[self.scan]))
 
         assert received[0].plots[0].series[0].scan_name == "scan1+scan2"
-
-    def test_sync_stage_names_the_origins_still_in_the_project(self):
-        kept = make_raw_scan(uuid_val="scan-001")
-        self.raw_scans[kept.uuid] = kept
-        recipe = CombineRecipe(
-            sources=sources_in_order([kept.uuid, UUID(value="scan-002")]),
-            columns=["qh", "en"],
-            settings=AppendSettings(),
-        )
-        self.processed_scans[self.scan.uuid] = self.scan.model_copy(update={"recipe": recipe})
-        received: list[SyncStageEvent] = []
-        self.broker.register(SyncStageEvent, received.append)
-
-        self.broker.publish(FocusProcessedScanEvent(scans=[self.processed_scans[self.scan.uuid]]))
-        self.broker.publish(StageSeriesEvent(source_scan_uuids=[self.scan.uuid]))
-
-        assert received[-1].origin_names == {kept.uuid: "test_scan"}
 
     def test_empty_focus_is_noop(self):
         received: list[FocusPlotEvent] = []
