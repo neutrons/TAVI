@@ -300,5 +300,6 @@ midway between neighbours) and runs it; ``Histogram.exec()`` stores the result
 in ``TaviData.processed_scans`` — typed ``StoredProcessedScan``, ``ProcessedScan |
 HistogramData`` told apart by ``dimension`` — so
 a map is listed, renamed and focused like any other processed scan. Clicking it
-publishes ``FocusHistogramEvent`` and the plotter draws it with
-``pcolormesh`` (see :doc:`frontend/visualization_flow`).
+publishes ``FocusHistogramEvent``; the plotter draws it with ``pcolormesh``
+and the Data File tab lists it one row per bin, with a "Combine" tab of its
+recipe (see :doc:`frontend/visualization_flow`).

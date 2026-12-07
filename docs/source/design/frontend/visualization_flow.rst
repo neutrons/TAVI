@@ -54,7 +54,8 @@ Participants
   "Current Plot" dropdown, and publishes the user's staging choices
   (``ClearStageEvent``/``StageSeriesEvent``)
 - **Data file presenter + view** — shows the lead staged series' scan in the
-  Data File tab
+  Data File tab; for a combined scan or 2D map, also a "Combine" metadata tab
+  summarising what it was made from
 - **Fitting presenter** — fits the staged series and shows the lead one in
   the fitting panel (see :doc:`fit_data_model`)
 
@@ -73,8 +74,8 @@ Event                          Published by               Meaning
 ``ClearFocusEvent``            ``TaviProjectModel``       Nothing is focused any more (stage included).
 ``FocusRawScanEvent``          ``TaviProjectModel``       Add these raw scans to the focus.
 ``FocusProcessedScanEvent``    ``TaviProjectModel``       Add these processed (combined) scans to the focus.
-``FocusHistogramEvent``        ``TaviProjectModel``       Add these 2D histogram maps to the focus; the first is
-                                                          drawn as a colour map.
+``FocusHistogramEvent``        ``TaviProjectModel``       Add these 2D histogram maps, and their origins' names, to
+                                                          the focus; the first is drawn as a colour map.
 ``FocusPlotEvent``             ``TaviProjectModel``,      Add these plots to the focus.
                                ``PlotModel``
 ``FocusFitEvent``              ``TaviProjectModel``       Add these fits (and the series they were fit against).
@@ -84,7 +85,8 @@ Event                          Published by               Meaning
                                                           removal. Same focus, new content.
 ``ClearStageEvent``            ``PlotterPresenter``       Nothing is staged any more.
 ``StageSeriesEvent``           ``PlotterPresenter``       Add these focused series to the stage.
-``SyncStageEvent``             ``PlotModel``              The staged series and their scans; the first one leads.
+``SyncStageEvent``             ``PlotModel``              The staged series, their scans and the names of any
+                                                          combined scan's origins; the first one leads.
 =============================  =========================  ==========================================================
 
 
@@ -125,12 +127,12 @@ All" checked. A selection of only one type simply skips the other branch.
         PlotterPresenter ->> Plot1DView: add_plots_signal(resolved) — draws without clearing
         PlotterPresenter ->> EventBroker: StageSeriesEvent(new series uuids)
         EventBroker ->> PlotModel: add to stage
-        PlotModel ->> EventBroker: SyncStageEvent(staged series, scans)
+        PlotModel ->> EventBroker: SyncStageEvent(staged series, scans, origin_names)
         EventBroker ->> PlotterPresenter: sync axis/preset fields to the lead series
         EventBroker ->> DataFilePresenter: show the lead series' scan
 
         TaviProjectModel ->> EventBroker: FocusProcessedScanEvent(scans)
-        Note over EventBroker,DataFilePresenter: same handling as FocusRawScanEvent above, except that<br/>PlotterPresenter only offers columns if no raw scan already did
+        Note over EventBroker,DataFilePresenter: same handling as FocusRawScanEvent above, except that<br/>PlotterPresenter only offers columns if no raw scan already did,<br/>and DataFilePresenter adds a "Combine" tab built from the scan's recipe
 
         TaviProjectModel ->> EventBroker: FocusPlotEvent(saved plots, scans)
         Note over EventBroker,DataFilePresenter: same handling as the preview FocusPlotEvent above
@@ -141,6 +143,19 @@ Histogram tab) is a shorter branch. ``TaviProjectModel`` publishes
 ``PlotModel`` does not subscribe — a map is not a series, so there is no
 preview to build and nothing to stage — and ``PlotterPresenter`` forwards the
 first map to ``Plot1DView`` through ``render_histogram_signal``.
+``DataFilePresenter`` subscribes too and lists the first map one row per bin
+(``HistogramData.columns()``).
+
+Whichever kind of combined scan the Data File tab shows, it adds a "Combine"
+metadata tab built from the scan's ``recipe``: the mode and its settings, the
+normalization the rebin recorded on the scan, the columns and each source in
+order. A recipe stores its origins only by uuid, so the model that publishes the event — ``PlotModel`` for
+``SyncStageEvent``, ``TaviProjectModel`` for ``FocusHistogramEvent`` — also
+carries ``origin_names``, the origins' friendly names as they stand now
+(``tavi.library.data.scan.origin_names``). The names are resolved when shown
+rather than recorded on the recipe, so a renamed source shows its new name. A
+combined scan outlives its origins; one that has since been removed is absent
+from ``origin_names`` and listed by uuid.
 
 A group fit summary (a ``FitSummary`` under Fits, see :doc:`group_fit_flow`)
 follows the same shape: ``TaviProjectModel`` publishes ``FocusFitSummaryEvent``

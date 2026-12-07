@@ -400,8 +400,8 @@ a row under ``/Combined`` later focuses it again, the same way a raw one is
 focused: ``TaviProjectModel`` publishes ``FocusProcessedScanEvent``,
 ``PlotModel`` answers with a preview plot of its ``default_axis`` — the
 combination's x and y columns — and from there it is staged, edited, saved and
-shown in the data tab like any raw scan (see
-:doc:`frontend/visualization_flow`). It travels on its own event rather than
+shown in the data tab like any raw scan, with an extra "Combine" metadata tab
+summarising its recipe (see :doc:`frontend/visualization_flow`). It travels on its own event rather than
 ``FocusRawScanEvent`` because ``CombinePresenter`` subscribes to that one, and
 ``CombineOps`` refuses processed origins.
 

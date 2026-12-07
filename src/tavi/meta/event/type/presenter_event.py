@@ -70,6 +70,8 @@ class FocusHistogramEvent(Event):
     """
 
     histograms: list[HistogramData]
+    origin_names: dict[UUID, str] = {}
+    """Friendly names of the scans each map was binned from, by uuid; an origin since removed is absent."""
 
 
 class ClearFocusEvent(Event):
@@ -350,6 +352,8 @@ class SyncStageEvent(Event):
 
     series: list[PlotSeries]
     scans: dict[UUID, Scan] = {}
+    origin_names: dict[UUID, str] = {}
+    """Friendly names of the scans each staged combined scan was made from, by uuid; one since removed is absent."""
 
 
 class SyncFitSpecEvent(Event):

@@ -7,7 +7,7 @@ from tavi.backend.model.plot_resolver import channel_pairs, fit_series_by_source
 from tavi.library.data.enum.preset_type import PresetType
 from tavi.library.data.model_response import ModelResponse, ResponseCode
 from tavi.library.data.plot import Plot, PlotFields, PlotSeries
-from tavi.library.data.scan import UUID, ProcessedScan, RawScan, Scan, metadata_label
+from tavi.library.data.scan import UUID, ProcessedScan, RawScan, Scan, metadata_label, origin_names
 from tavi.meta.event.event_broker import EventBroker
 from tavi.meta.event.type.exception_event import ReportErrorEvent
 from tavi.meta.event.type.model_event import RemoveProcessedScanEvent, RemoveRawScanEvent
@@ -204,7 +204,8 @@ class PlotModel(PlotModelInterface):
         series = [by_source[uuid] for uuid in self._staged_uuids if uuid in by_source]
         all_scans = self._scans()
         scans = {s.source_scan_uuid: all_scans[s.source_scan_uuid] for s in series}
-        self._event_broker.publish(SyncStageEvent(series=series, scans=scans))
+        names = origin_names(scans.values(), all_scans)
+        self._event_broker.publish(SyncStageEvent(series=series, scans=scans, origin_names=names))
 
     def _preview_plot_for_scan(self, scan: Scan) -> Plot:
         """Build an unsaved single-series preview plot from one scan's default axis, labelled as the plotter asks."""
