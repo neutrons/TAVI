@@ -285,6 +285,15 @@ def test_filter_raw_scans_keeps_only_scans_passing_every_filter():
     assert data.filter_raw_scans([at_least_two, below_four]) == [UUID(value="s2"), UUID(value="s3")]
 
 
+def test_exclude_filter_raw_scans_keeps_only_scans_failing_filters():
+    scans = [make_numbered_scan(f"s{n}", str(n)) for n in range(1, 6)]
+    data = TaviData(raw_scans={scan.uuid: scan for scan in scans})
+    at_least_two = make_scan_filter(FilterOperator.GREATER_EQUAL, "2")
+    below_four = make_scan_filter(FilterOperator.LESS, "4")
+
+    assert data.filter_excluded_raw_scans([at_least_two, below_four]) == [UUID(value="s1"), UUID(value="s4"), UUID(value="s5")]
+
+
 def make_processed_scan(uuid_val="combined-001") -> ProcessedScan:
     return ProcessedScan(
         uuid=UUID(value=uuid_val),
