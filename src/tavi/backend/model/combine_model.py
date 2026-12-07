@@ -66,6 +66,13 @@ class CombineModel(CombineModelInterface):
             # is reported to them rather than raised into a worker thread nothing is watching.
             return self._report_error(_message_of(error))
 
+        # The op records what a rerun reads; the metadata keeps what the user asked for, as typed,
+        # and the sources' names, beside any metadata the op gave the result.
+        names = [self._tavi_data.fetch_by_uuid(uuid).tavimeta.friendly_name for uuid in request.source_scan_uuids]
+        metadata = request.as_metadata(names)
+        metadata.data.update(processed_scan.metadata.data)
+        metadata.categories.update(processed_scan.metadata.categories)
+        processed_scan = processed_scan.model_copy(update={"metadata": metadata})
         self._publish_save_processed_scan(processed_scan)
         # Through the generic FocusEvent, as a tree selection would, so the new scan replaces the old
         # focus and is routed by type - a 1D result previewed and staged, a 2D map drawn.

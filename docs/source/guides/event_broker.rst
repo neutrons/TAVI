@@ -365,8 +365,7 @@ Event catalog
    * - ``SyncStageEvent``
      - ``PlotModel``
      - ``PlotterPresenter``, ``FittingPresenter``, ``DataFilePresenter``
-     - Staged series, their scans, and the names of any combined scan's
-       origins; the first leads
+     - Staged series and their scans; the first leads
    * - ``RecomputeFitEvent``
      - ``TaviProjectModel``
      - ``FitModel``

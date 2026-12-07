@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe, HistogramSettings, sources_in_order
+from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe, HistogramSettings
 from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import (
     UUID,
@@ -20,7 +20,6 @@ from tavi.library.data.scan import (
     TaviMetadata,
     UUIDFactory,
     new_uuid,
-    origin_names,
 )
 
 
@@ -285,18 +284,3 @@ def test_histogram_columns_list_one_row_per_bin_along_y_within_x():
     assert columns["en"] == [0.0, 1.0, 0.0, 1.0]
     assert columns["counts"] == [1, 0, 0, 1]
     assert columns["detector"][0] == 4.0 and math.isnan(columns["detector"][1])
-
-
-def test_origin_names_names_each_source_still_in_the_pool():
-    raw = make_raw_scan()
-    gone = UUID(value="scan-gone")
-    recipe = CombineRecipe(sources=sources_in_order([raw.uuid, gone]), columns=["qh", "en"], settings=AppendSettings())
-    combined = make_processed_scan().model_copy(update={"recipe": recipe})
-
-    assert origin_names([combined], {raw.uuid: raw}) == {raw.uuid: "test_name"}
-
-
-def test_origin_names_skips_scans_that_were_not_combined():
-    raw = make_raw_scan()
-
-    assert origin_names([raw], {raw.uuid: raw}) == {}

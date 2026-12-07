@@ -5,6 +5,7 @@ import pytest
 from tavi.backend.model.combine_model import CombineModel
 from tavi.library.data.combine_recipe import HistogramSettings, ToleranceSettings
 from tavi.library.data.combine_request import (
+    REQUEST_CATEGORY,
     AxisGrid,
     CombineRequest,
     EqualStepRequest,
@@ -235,6 +236,29 @@ def test_tolerance_rebin_records_the_request_it_ran(saved: list[SaveProcessedSca
     assert result.recipe.columns == ["qh", "detector", "monitor"]
     assert result.recipe.settings == ToleranceSettings(tol=0.1)
     assert result.tavimeta.normalization == Normalization(column="monitor", value=10)
+
+
+def test_a_combined_scan_records_its_request_in_its_metadata(saved: list[SaveProcessedScanEvent]):
+    scan = make_raw_scan()
+    request = make_request(scan, settings=tolerance(tol=0.1))
+
+    CombineModel(make_tavi_data(scan)).combine(request)
+
+    metadata = saved[0].processed_scan.metadata
+    assert metadata == request.as_metadata([scan.tavimeta.friendly_name])
+    assert metadata.by_category()[REQUEST_CATEGORY]["tol"] == 0.1
+
+
+def test_a_histogram_records_the_grid_asked_for_in_its_metadata(saved: list[SaveProcessedScanEvent]):
+    first = make_map_scan("scan-001", [1.0, 1.0], [0.0, 1.0])
+    second = make_map_scan("scan-002", [2.0, 2.0], [0.0, 1.0])
+
+    CombineModel(make_tavi_data(first, second)).combine(
+        make_request(first, second, x_axis="qh", y_axis="en", settings=histogram(x=AxisGrid(step=1.0)))
+    )
+
+    data = saved[0].processed_scan.metadata.data
+    assert (data["x.start"], data["x.step"], data["y.step"]) == (None, 1.0, None)
 
 
 def test_append_returns_ok():

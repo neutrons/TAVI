@@ -301,5 +301,5 @@ in ``TaviData.processed_scans`` — typed ``StoredProcessedScan``, ``ProcessedSc
 HistogramData`` told apart by ``dimension`` — so
 a map is listed, renamed and focused like any other processed scan. Clicking it
 publishes ``FocusHistogramEvent``; the plotter draws it with ``pcolormesh``
-and the Data File tab lists it one row per bin, with a "Combine" tab of its
-recipe (see :doc:`frontend/visualization_flow`).
+and the Data File tab lists it one row per bin, with its "Combine Request"
+metadata (see :doc:`frontend/visualization_flow`).

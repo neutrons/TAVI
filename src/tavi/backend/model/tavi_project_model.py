@@ -16,7 +16,7 @@ from tavi.library.data.filter import ScanFilter
 from tavi.library.data.fit_entry import FitEntry, FitMember, FitSummary
 from tavi.library.data.model_response import ModelResponse, ResponseCode
 from tavi.library.data.plot import Plot
-from tavi.library.data.scan import UUID, HistogramData, ProcessedScan, RawScan, origin_names
+from tavi.library.data.scan import UUID, HistogramData, ProcessedScan, RawScan
 from tavi.library.data.tavi_data import TaviData
 from tavi.library.storage.controller.raw_scan_load_controller import RawScanLoadController
 from tavi.library.storage.interface.filestore_interface import Filestore
@@ -389,8 +389,7 @@ class TaviProjectModel(TaviProjectInterface):
         if processed_scans:
             self._event_broker.publish(FocusProcessedScanEvent(scans=processed_scans))
         if histograms:
-            names = origin_names(histograms, self.tavi_data.all_scans())
-            self._event_broker.publish(FocusHistogramEvent(histograms=histograms, origin_names=names))
+            self._event_broker.publish(FocusHistogramEvent(histograms=histograms))
         if plots:
             # A saved plot may hold a series focused from a processed scan, so resolve against both stores.
             scans = scans_for_plots(plots, self.tavi_data.all_scans())

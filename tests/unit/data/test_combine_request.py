@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from tavi.library.data.combine_recipe import AppendSettings, HistogramSettings, ToleranceSettings
 from tavi.library.data.combine_request import (
+    REQUEST_CATEGORY,
     AxisGrid,
     CombineRequest,
     EqualStepRequest,
@@ -148,3 +149,43 @@ def test_recorded_histogram_edges_must_bound_bins():
 def test_a_recipe_loaded_from_disk_is_held_to_the_same_rules():
     with pytest.raises(ValidationError):
         ToleranceSettings.model_validate_json('{"mode": "tolerance", "tol": 0}')
+
+
+# --- as metadata -------------------------------------------------------------------------
+
+
+def test_as_metadata_records_every_value_of_a_tolerance_request():
+    request = make_request(settings=ToleranceRequest(tol=0.1, normalization=Normalization(column="monitor", value=10)))
+
+    metadata = request.as_metadata(["HB1A_scan0001"])
+
+    assert metadata.data == {
+        "source_scan_uuids": ["scan-001"],
+        "source_scan_names": ["HB1A_scan0001"],
+        "x_axis": "qh",
+        "y_axis": "detector",
+        "mode": "tolerance",
+        "tol": 0.1,
+        "normalization.column": "monitor",
+        "normalization.value": 10.0,
+    }
+    assert metadata.categories == {REQUEST_CATEGORY: list(metadata.data)}
+
+
+def test_as_metadata_keeps_a_histograms_blank_grid_values():
+    request = make_request(
+        x_axis="qh",
+        y_axis="en",
+        settings=HistogramGridRequest(z_axis="detector", normalization=MONITOR, x=AxisGrid(start=0.5, step=1.0)),
+    )
+
+    data = request.as_metadata(["HB1A_scan0001"]).data
+
+    assert data["z_axis"] == "detector"
+    assert (data["x.start"], data["x.stop"], data["x.step"]) == (0.5, None, 1.0)
+    assert (data["y.start"], data["y.stop"], data["y.step"]) == (None, None, None)
+
+
+def test_as_metadata_needs_one_name_per_source():
+    with pytest.raises(ValueError, match="one name per source scan"):
+        make_request().as_metadata([])
