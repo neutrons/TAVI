@@ -74,6 +74,8 @@ class TaviProjectModel(TaviProjectInterface):
         # Every filter FilterModel has applied since it last cleared, as announced. What the project
         # lists is decided here, so the tree only ever mirrors AddRawScanEvent/ClearRawScansEvent.
         self._applied_filters: list[ScanFilter] = []
+        # Retain last focused items for regeneration on filtering
+        self._last_focused_items: list[UUID] = list()
 
         self._event_broker.register(StartApplicationEvent, self.sync_on_ready)
         self._event_broker.register(FocusEvent, self._handle_focus_event)
@@ -183,14 +185,16 @@ class TaviProjectModel(TaviProjectInterface):
 
     def _relist_raw_scans(self) -> None:
         """
-        Clear the focus and the listed raw scans, then list each raw scan that passes the applied filters.
+        Resets the focus and clear the listed raw scans, then list each raw scan that passes the applied filters.
 
         The focus goes first because it may hold scans that no longer pass - a user who filters wants
         to stop looking at what the filter excludes - and the tree's selection is lost with its rows.
         """
-        self._event_broker.publish(ClearFocusEvent())
+        filtered_uuid_list = self.tavi_data.filter_raw_scans(self._applied_filters)
+        filtered_excluded_uuid_list = self.tavi_data.filter_excluded_raw_scans(self._applied_filters)
+        self._refocus_items(except_=filtered_excluded_uuid_list)
         self._event_broker.publish(ClearRawScansEvent())
-        for uuid in self.tavi_data.filter_raw_scans(self._applied_filters):
+        for uuid in filtered_uuid_list:
             self._publish_add_raw_scan(self.tavi_data.raw_scans[uuid])
 
     def _publish_add_raw_scan(self, scan: RawScan) -> None:
@@ -315,6 +319,22 @@ class TaviProjectModel(TaviProjectInterface):
             return f"{first}_Fit"
         return f"{first}-{last}_Fit"
 
+    def _refocus_items(self, except_: list[UUID] | None = None) -> None:
+        """
+        Re-publish the last list of focused UUID's except any in a provided list.
+
+        Some operations only change focus if the current focus is affected; however,
+        initially clearing focus is typical. This method returns focus to the last seen
+        focus list except any UUID's provided in a list and only clears if all excepted.
+        """
+        if except_ is None:
+            except_ = list()
+        items = [uuid for uuid in self._last_focused_items if uuid not in except_]
+        if items:
+            self._event_broker.publish(FocusEvent(ids=items))
+            return
+        self._event_broker.publish(ClearFocusEvent())
+
     def _handle_focus_event(self, e: FocusEvent) -> None:
         """
         Clear the old focus, then route a ``FocusEvent``'s ids to one additive ``Focus*`` event per item type.
@@ -324,6 +344,7 @@ class TaviProjectModel(TaviProjectInterface):
         """
         # First, so every subscriber has let go of the old selection before this one's chain reaches it.
         self._event_broker.publish(ClearFocusEvent())
+        self._last_focused_items = e.ids
         ids = e.ids
         raw_scans: list[RawScan] = []
         processed_scans: list[ProcessedScan] = []

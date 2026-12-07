@@ -736,6 +736,40 @@ def test_handle_focus_event_empty_ids_publishes_nothing(model):
 
 
 # ---------------------------------------------------------------------------
+# _refocus_items
+# ---------------------------------------------------------------------------
+
+
+def test_focus_captures_most_recent_focus(model: TaviProjectModel):
+    scan = make_raw_scan()
+    model.tavi_data.raw_scans[scan.uuid] = scan
+
+    received = []
+    EventBroker().register(FocusRawScanEvent, received.append)
+    EventBroker().publish(FocusEvent(ids=[scan.uuid]))
+
+    assert len(received) == 1
+    assert received[0].scans[0].uuid == scan.uuid
+    assert model._last_focused_items[0] == scan.uuid
+
+
+def test_refocus_uses_most_recent_focus(model: TaviProjectModel):
+    scan = make_raw_scan()
+    model.tavi_data.raw_scans[scan.uuid] = scan
+
+    received = []
+    EventBroker().register(FocusRawScanEvent, received.append)
+    EventBroker().publish(FocusEvent(ids=[scan.uuid]))
+
+    assert len(received) == 1
+    assert received[0].scans[0].uuid == scan.uuid
+
+    model._refocus_items()
+    assert len(received) == 2
+    assert received[1].scans[0].uuid == scan.uuid
+
+
+# ---------------------------------------------------------------------------
 # _handle_save_plot_event
 # ---------------------------------------------------------------------------
 
@@ -1622,7 +1656,7 @@ def store_numbered_scans(model, count=3):
 def record_listing(model):
     """Record, in order, the focus clears and raw scan listing events the model publishes."""
     received = []
-    for event_type in (ClearFocusEvent, ClearRawScansEvent, AddRawScanEvent):
+    for event_type in (ClearFocusEvent, ClearRawScansEvent, AddRawScanEvent, FocusEvent):
         EventBroker().register(event_type, received.append)
     return received
 
@@ -1638,6 +1672,28 @@ def test_apply_filter_event_clears_focus_and_listing_then_lists_passing_scans(mo
     EventBroker().publish(ApplyFilterEvent(filter=make_scan_filter()))
 
     assert [type(e) for e in received] == [ClearFocusEvent, ClearRawScansEvent, AddRawScanEvent, AddRawScanEvent]
+    assert listed_uuids(received) == [UUID(value="s2"), UUID(value="s3")]
+
+
+def test_apply_filter_clears_focus_when_filtered(model: TaviProjectModel):
+    store_numbered_scans(model)
+    received = record_listing(model)
+    model._last_focused_items = [UUID(value="s1")]
+
+    EventBroker().publish(ApplyFilterEvent(filter=make_scan_filter()))
+
+    assert [type(e) for e in received] == [ClearFocusEvent, ClearRawScansEvent, AddRawScanEvent, AddRawScanEvent]
+    assert listed_uuids(received) == [UUID(value="s2"), UUID(value="s3")]
+
+
+def test_apply_filter_resets_focus_when_not_filtered(model: TaviProjectModel):
+    store_numbered_scans(model)
+    received = record_listing(model)
+    model._last_focused_items = [UUID(value="s2")]
+
+    EventBroker().publish(ApplyFilterEvent(filter=make_scan_filter()))
+
+    assert [type(e) for e in received] == [ClearFocusEvent, FocusEvent, ClearRawScansEvent, AddRawScanEvent, AddRawScanEvent]
     assert listed_uuids(received) == [UUID(value="s2"), UUID(value="s3")]
 
 
