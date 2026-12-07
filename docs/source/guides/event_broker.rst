@@ -74,7 +74,7 @@ Recursion Guard
 
 The broker enforces a maximum call depth to prevent infinite or runaway recursion
 when events trigger other events during handling. The default
-``call_depth_max`` is **5**.
+``call_depth_max`` is **6**.
 
 If the maximum depth is exceeded, ``publish`` raises:
 
@@ -104,7 +104,7 @@ the chain runs:
 .. code-block:: python
 
    broker = EventBroker()
-   broker.call_depth_max = 5
+   broker.call_depth_max = 6
 
 Recommended Practices
 ---------------------
