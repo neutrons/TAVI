@@ -1,7 +1,9 @@
 """Scan object."""
 
+from collections.abc import Iterable, Mapping
 from typing import Annotated, Any, Dict, List, Literal, Optional, Tuple
 
+import numpy as np
 from pydantic import BaseModel, Field, model_validator
 from pydantic.dataclasses import dataclass
 
@@ -202,7 +204,42 @@ class HistogramData(ProcessedScan):
     counts: IntArray
     norm_sums: FloatArray
 
+    def columns(self) -> dict[str, list]:
+        """
+        The map as named columns, one row per bin: x and y centres, intensity, error, point count and summed norm.
+
+        Bins run along y within x, the order ``numpy.histogramdd`` lays them out; empty bins keep their ``NaN``.
+        """
+        x_name, y_name = self.tavimeta.default_axis
+        x_centers, y_centers = np.meshgrid(self.x_centers, self.y_centers, indexing="ij")
+        norm_name = self.tavimeta.normalization.column if self.tavimeta.normalization is not None else "norm"
+        return {
+            x_name: x_centers.ravel().tolist(),
+            y_name: y_centers.ravel().tolist(),
+            self.intensity_name: self.intensity.ravel().tolist(),
+            "error": self.error.ravel().tolist(),
+            "counts": self.counts.ravel().tolist(),
+            norm_name: self.norm_sums.ravel().tolist(),
+        }
+
 
 #: A stored processed scan read back as the class its ``dimension`` names, so a saved histogram
 #: does not load as a plain ``ProcessedScan`` and lose its map.
 StoredProcessedScan = Annotated[ProcessedScan | HistogramData, Field(discriminator="dimension")]
+
+
+def origin_names(scans: Iterable[Scan], pool: Mapping[UUID, Scan]) -> dict[UUID, str]:
+    """
+    Friendly names, by uuid, of the scans each combined scan in ``scans`` was made from, as ``pool`` now names them.
+
+    Covers every source of each recipe. An origin no longer in ``pool`` is left out: a combined
+    scan outlives the scans it was made from.
+    """
+    names: dict[UUID, str] = {}
+    for scan in scans:
+        if not isinstance(scan, (ProcessedScan, HistogramData)):
+            continue
+        for uuid in scan.recipe.source_scan_uuids:
+            if uuid in pool:
+                names[uuid] = pool[uuid].tavimeta.friendly_name
+    return names

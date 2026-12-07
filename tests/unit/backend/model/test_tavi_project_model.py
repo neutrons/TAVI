@@ -8,7 +8,7 @@ import pytest
 from tavi.backend.model.plot_model import PlotModel
 from tavi.backend.model.plot_resolver import scans_for_plots
 from tavi.backend.model.tavi_project_model import TaviProjectModel
-from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe, HistogramSettings
+from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe, HistogramSettings, sources_in_order
 from tavi.library.data.enum.filter_operator import FilterOperator
 from tavi.library.data.enum.filter_scope import FilterScope
 from tavi.library.data.filter import FilterCriterion, ScanFilter
@@ -129,7 +129,7 @@ def make_histogram(uuid_val="hist-001", name="scan1+scan2_hist_normmonitor") -> 
         recipe=CombineRecipe(
             sources=[],
             columns=[],
-            settings=HistogramSettings(x_edges=[0.5, 1.5, 2.5], y_edges=[-0.5, 0.5, 1.5], normalization=Normalization(column="monitor")),
+            settings=HistogramSettings(x_edges=[0.5, 1.5, 2.5], y_edges=[-0.5, 0.5, 1.5]),
         ),
         norm_sums=np.ones((2, 2)),
     )
@@ -511,6 +511,20 @@ def test_handle_focus_event_histogram_publishes_histogram_focus_event(model):
 
     assert [h.uuid for e in received for h in e.histograms] == [hist.uuid]
     assert processed == []
+
+
+def test_histogram_focus_names_the_scans_the_map_was_binned_from(model):
+    raw = make_raw_scan()
+    model.tavi_data.raw_scans[raw.uuid] = raw
+    hist = make_histogram()
+    hist.recipe = hist.recipe.model_copy(update={"sources": sources_in_order([raw.uuid])})
+    model.tavi_data.processed_scans[hist.uuid] = hist
+
+    received = []
+    EventBroker().register(FocusHistogramEvent, received.append)
+    EventBroker().publish(FocusEvent(ids=[hist.uuid]))
+
+    assert received[0].origin_names == {raw.uuid: "test_scan"}
 
 
 def test_rename_item_renames_a_histogram(model):

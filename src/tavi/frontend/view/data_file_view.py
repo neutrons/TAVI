@@ -26,6 +26,8 @@ class DataFileView(QWidget):
 
     title_changed = Signal(str)
     scan_focus_changed = Signal(object)
+    combined_scan_focus_changed = Signal(object, object)
+    histogram_focus_changed = Signal(object, object)
     fit_summary_focus_changed = Signal(object)
 
     def __init__(self, parent: Any = None) -> None:
@@ -35,6 +37,8 @@ class DataFileView(QWidget):
         # AutoConnection: direct call on the GUI thread (tests), queued hop when emitted from
         # a worker thread (PlotModel/TaviProjectModel running behind their Proxy).
         self.scan_focus_changed.connect(self._apply_scan_focus)
+        self.combined_scan_focus_changed.connect(self._apply_combined_scan_focus)
+        self.histogram_focus_changed.connect(self._apply_histogram_focus)
         self.fit_summary_focus_changed.connect(self._apply_fit_summary_focus)
 
     def _build_ui(self) -> None:
@@ -153,27 +157,34 @@ class DataFileView(QWidget):
             self.clear_data()
             self.set_title("Data File")
             return
-        self.populate_columns(scan.data.data)
-        self.populate_variables(list(scan.data.data.keys()))
-        self.populate_metadata(scan.metadata.by_category())
-        self.set_title(f"Data File ({scan.tavimeta.friendly_name})")
+        self._show(scan.data.data, scan.metadata.by_category(), scan.tavimeta.friendly_name)
+
+    def _apply_combined_scan_focus(self, scan: Any, summary: dict[str, Any]) -> None:
+        """Show a combined scan like any scan, with what it was combined from as its first metadata tab."""
+        self._show(scan.data.data, {"Combine": summary, **scan.metadata.by_category()}, scan.tavimeta.friendly_name)
+
+    def _apply_histogram_focus(self, histogram: Any, summary: dict[str, Any]) -> None:
+        """Show a 2D map one row per bin, with what it was binned from as its metadata."""
+        self._show(histogram.columns(), {"Combine": summary}, histogram.tavimeta.friendly_name)
 
     def _apply_fit_summary_focus(self, summary: Any) -> None:
         """Show a group fit summary as a table of its points, with what it summarizes as metadata."""
-        columns = summary.columns()
+        metadata = {
+            "Fit Summary": {
+                "name": summary.name,
+                "fitted parameter": summary.y_label,
+                "averaged column": summary.x_label,
+                "points": len(summary.points),
+            }
+        }
+        self._show(summary.columns(), metadata, summary.name)
+
+    def _show(self, columns: dict[str, list], metadata: dict[str, Any], name: str) -> None:
+        """Fill the table, the variable list and the metadata tabs, and title the tab after what they show."""
         self.populate_columns(columns)
         self.populate_variables(list(columns))
-        self.populate_metadata(
-            {
-                "Fit Summary": {
-                    "name": summary.name,
-                    "fitted parameter": summary.y_label,
-                    "averaged column": summary.x_label,
-                    "points": len(summary.points),
-                }
-            }
-        )
-        self.set_title(f"Data File ({summary.name})")
+        self.populate_metadata(metadata)
+        self.set_title(f"Data File ({name})")
 
     def populate_columns(self, data: dict[str, list[float]]) -> None:
         """Repopulate the data table with a newly-focused scan's column values."""
