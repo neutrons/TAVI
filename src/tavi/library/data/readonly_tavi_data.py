@@ -171,3 +171,8 @@ class ReadOnlyTaviData:
             f"{name}={len(getattr(d, name))}" for name in ("raw_scans", "processed_scans", "plots", "fits", "filters")
         )
         return f"{type(self).__name__}({sizes})"
+
+
+def as_read_only(data: TaviData | ReadOnlyTaviData) -> ReadOnlyTaviData:
+    """Return ``data`` as a read-only view, wrapping a TaviData and passing an existing view through."""
+    return data if isinstance(data, ReadOnlyTaviData) else ReadOnlyTaviData(data)

@@ -3,6 +3,7 @@
 import abc
 from typing import Sequence
 
+from tavi.library.data.readonly_tavi_data import ReadOnlyTaviData, as_read_only
 from tavi.library.data.scan import (
     UUID,
     ProcessedScan,
@@ -23,14 +24,15 @@ class ProcessOps(metaclass=abc.ABCMeta):
     """
     Base class for operations that resolve origin uuids against a ``TaviData`` pool into a new ``ProcessedScan``.
 
-    Producing is not storing: registering the result is the model layer's job. Subclasses
+    Producing is not storing: registering the result is the model layer's job, so the pool is
+    held as a ``ReadOnlyTaviData``. Subclasses
     take what else they need in ``__init__``, check it in ``validate`` and build the result
     in ``exec``, which calls ``validate`` itself.
     """
 
-    def __init__(self, tavi_data: TaviData, uuids: Sequence[UUID]) -> None:
-        """Store the pool to look uuids up in, and the origin uuids in the order the operation takes them."""
-        self.tavi_data = tavi_data
+    def __init__(self, tavi_data: TaviData | ReadOnlyTaviData, uuids: Sequence[UUID]) -> None:
+        """Store a read-only view of the pool to look uuids up in, and the origin uuids in the order the op takes them."""
+        self.tavi_data = as_read_only(tavi_data)
         self.uuids = uuids
 
     @property

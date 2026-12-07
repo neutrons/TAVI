@@ -3,7 +3,7 @@
 import pytest
 
 from tavi.library.data.plot import Plot, PlotSeries
-from tavi.library.data.readonly_tavi_data import ReadOnlyBucket, ReadOnlyError, ReadOnlyTaviData
+from tavi.library.data.readonly_tavi_data import ReadOnlyBucket, ReadOnlyError, ReadOnlyTaviData, as_read_only
 from tavi.library.data.scan import UUID, Provenance, RawScan, ScanData, ScanMetadata, TaviMetadata
 from tavi.library.data.tavi_data import TaviData
 
@@ -185,3 +185,15 @@ def test_bucket_refuses_reading_its_private_state():
     for name in ("_resolve", "_name"):
         with pytest.raises(ReadOnlyError):
             getattr(view.raw_scans, name)
+
+
+def test_as_read_only_wraps_a_tavi_data():
+    data, _, scan, _ = make_view()
+    view = as_read_only(data)
+    assert isinstance(view, ReadOnlyTaviData)
+    assert view.raw_scans[scan.uuid] == scan
+
+
+def test_as_read_only_passes_an_existing_view_through():
+    _, view, _, _ = make_view()
+    assert as_read_only(view) is view
