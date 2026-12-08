@@ -43,6 +43,9 @@ class Plot1DView(QWidget):
     set_fit_components_visible_signal = Signal(bool)
     title_changed = Signal(str)
     apply_all_toggled = Signal(bool)
+    reset_controls_to_defaults_signal = Signal()
+    set_axis_options_signal = Signal(list)
+    set_preset_channel_options_signal = Signal(list)
 
     def __init__(self, parent: Any = None) -> None:
         """Construct 1D plotter view."""
@@ -76,6 +79,9 @@ class Plot1DView(QWidget):
         self.sync_fields_signal.connect(self._sync_fields_from_series)
         self.append_fit_curve_signal.connect(self._append_fit_curve)
         self.set_fit_components_visible_signal.connect(self._set_fit_components_visible)
+        self.reset_controls_to_defaults_signal.connect(self.reset_controls_to_defaults)
+        self.set_axis_options_signal.connect(self.set_axis_options)
+        self.set_preset_channel_options_signal.connect(self.set_preset_channel_options)
 
     def _build_ui(self) -> None:
         """Build the 1D plotter UI."""

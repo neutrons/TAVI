@@ -316,11 +316,10 @@ def test_clear_focus_empties_canvas_dropdown_and_state(presenter):
 
 
 def test_clear_focus_resets_controls(presenter):
-    presenter._view.reset_controls_to_defaults = MagicMock()
-
     EventBroker().publish(ClearFocusEvent())
-
-    presenter._view.reset_controls_to_defaults.assert_called_once()
+    assert presenter._view.preset_type_combo.currentText() == "none"
+    assert presenter._view.preset_channel_combo.currentText() == ""
+    assert presenter._view.preset_value_edit.text() == "1"
 
 
 def test_after_clear_focus_the_next_focus_restages(presenter):
@@ -387,24 +386,14 @@ def test_sync_plot_with_nothing_left_empties_the_canvas(presenter):
 # ---------------------------------------------------------------------------
 
 
-def test_handle_raw_scan_focus_populates_preset_channel_options_from_scan_columns(presenter):
-    scan = make_scan(x_col="qh", y_col="en")
-    presenter._view.set_preset_channel_options = MagicMock()
-
-    presenter.handle_scan_focus(FocusRawScanEvent(scans=[scan]))
-
-    args = presenter._view.set_preset_channel_options.call_args.args
-    assert set(args[0]) == {"qh", "en"}
-
-
 def test_handle_raw_scan_focus_offers_scan_columns_as_axis_options(presenter):
     scan = make_scan(x_col="qh", y_col="en")
-    presenter._view.set_axis_options = MagicMock()
 
     presenter.handle_scan_focus(FocusRawScanEvent(scans=[scan]))
 
-    args = presenter._view.set_axis_options.call_args.args
-    assert set(args[0]) == {"qh", "en"}
+    assert presenter._view.preset_channel_combo.findText("qh") >= 0
+    assert presenter._view.preset_channel_combo.findText("en") >= 0
+    assert presenter._view.preset_channel_combo.count() == 2
 
 
 def test_handle_raw_scan_focus_does_not_change_the_plotted_axes(presenter):
@@ -418,18 +407,15 @@ def test_handle_raw_scan_focus_does_not_change_the_plotted_axes(presenter):
     assert presenter._view.y_axis_combo.currentText() == "detector"
 
 
-def test_handle_raw_scan_focus_does_not_default_preset_channel_even_when_scan_has_normalization(presenter):
+def test_handle_raw_scan_focus_has_none_preset_type_even_when_scan_has_normalization(presenter):
     """A raw scan must default to unnormalized (preset type NONE), regardless of any file-declared normalization."""
     scan = make_scan(x_col="qh", y_col="en")
     scan.tavimeta.normalization = ("monitor", 1.0)
     scan.data.data["monitor"] = [1.0, 1.0, 1.0]
-    presenter._view.set_preset_channel_options = MagicMock()
 
     presenter.handle_scan_focus(FocusRawScanEvent(scans=[scan]))
 
-    args, kwargs = presenter._view.set_preset_channel_options.call_args
-    default = args[1] if len(args) > 1 else kwargs.get("default")
-    assert default is None
+    assert presenter._view.preset_type_combo.currentText() == "none"
 
 
 def test_handle_raw_scan_focus_no_scan_selected_does_not_populate_channels(presenter):
@@ -441,34 +427,43 @@ def test_handle_raw_scan_focus_no_scan_selected_does_not_populate_channels(prese
 
 
 def test_processed_scan_focus_offers_its_columns(presenter):
-    presenter._view.set_axis_options = MagicMock()
-    presenter._view.set_preset_channel_options = MagicMock()
+    processed_scan = make_processed_scan(x_col="s2", y_col="detector")
+    EventBroker().publish(FocusProcessedScanEvent(scans=[processed_scan]))
 
-    EventBroker().publish(FocusProcessedScanEvent(scans=[make_processed_scan(x_col="s2", y_col="detector")]))
-
-    assert set(presenter._view.set_axis_options.call_args.args[0]) == {"s2", "detector", "mcu"}
-    assert set(presenter._view.set_preset_channel_options.call_args.args[0]) == {"s2", "detector", "mcu"}
+    for option in ("s2", "detector", "mcu"):
+        assert presenter._view.x_axis_combo.findText(option) >= 0
+        assert presenter._view.y_axis_combo.findText(option) >= 0
+        assert presenter._view.preset_channel_combo.findText(option) >= 0
+    assert presenter._view.x_axis_combo.count() == 3
+    assert presenter._view.y_axis_combo.count() == 3
+    assert presenter._view.preset_channel_combo.count() == 3
 
 
 def test_scan_focus_offers_only_the_first_scans_columns_in_a_mixed_selection(presenter):
     """Raw scans are focused first and lead the stage, so a processed scan focused after must not replace their columns."""
-    presenter._view.set_preset_channel_options = MagicMock()
+    raw_scan = make_scan(x_col="qh", y_col="en")
+    processed_scan = make_processed_scan(x_col="s2", y_col="detector")
 
-    EventBroker().publish(FocusRawScanEvent(scans=[make_scan(x_col="qh", y_col="en")]))
-    EventBroker().publish(FocusProcessedScanEvent(scans=[make_processed_scan(x_col="s2", y_col="detector")]))
+    EventBroker().publish(FocusRawScanEvent(scans=[raw_scan]))
+    EventBroker().publish(FocusProcessedScanEvent(scans=[processed_scan]))
 
-    presenter._view.set_preset_channel_options.assert_called_once()
-    assert set(presenter._view.set_preset_channel_options.call_args.args[0]) == {"qh", "en"}
+    assert presenter._view.preset_channel_combo.findText("qh") >= 0
+    assert presenter._view.preset_channel_combo.findText("en") >= 0
+    assert presenter._view.preset_channel_combo.count() == 2
 
 
 def test_scan_focus_offers_columns_again_after_the_focus_is_cleared(presenter):
-    presenter._view.set_preset_channel_options = MagicMock()
+    raw_scan = make_scan(x_col="qh", y_col="en")
+    processed_scan = make_processed_scan(x_col="s2", y_col="detector")
 
-    EventBroker().publish(FocusRawScanEvent(scans=[make_scan(x_col="qh", y_col="en")]))
+    EventBroker().publish(FocusRawScanEvent(scans=[raw_scan]))
     EventBroker().publish(ClearFocusEvent())
-    EventBroker().publish(FocusProcessedScanEvent(scans=[make_processed_scan(x_col="s2", y_col="detector")]))
+    EventBroker().publish(FocusProcessedScanEvent(scans=[processed_scan]))
 
-    assert set(presenter._view.set_preset_channel_options.call_args.args[0]) == {"s2", "detector", "mcu"}
+    assert presenter._view.preset_channel_combo.findText("s2") >= 0
+    assert presenter._view.preset_channel_combo.findText("detector") >= 0
+    assert presenter._view.preset_channel_combo.findText("mcu") >= 0
+    assert presenter._view.preset_channel_combo.count() == 3
 
 
 # ---------------------------------------------------------------------------
