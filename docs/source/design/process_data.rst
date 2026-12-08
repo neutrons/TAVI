@@ -76,7 +76,6 @@ scan mutated and nothing added to ``Plot``/``PlotSeries``.
             +list~UUID~ source_scan_uuids
             +list~str~ columns
             +CombineSettings settings
-            +Optional~UUID~ background
             +RebinMode mode
             +ScanDimension dimension
             +bool is_2d
@@ -201,9 +200,7 @@ CombineOps
 
        assert tavi_data.fetch_by_uuid(result.uuid) is result
        assert result.tavimeta.normalization == Normalization(column="monitor", value=10000)
-       assert result.recipe.settings == EqualStepSettings(
-           step=0.1, normalization=Normalization(column="monitor", value=10000)
-       )
+       assert result.recipe.settings == EqualStepSettings(step=0.1)
 
    :param tavi_data: The pool the origin uuids are looked up in, **and** the pool
       the result is written into.
@@ -277,8 +274,9 @@ CombineModel
 
    ``CombineModel`` holds no combining logic, and its request arrives already
    validated. Its single call, ``combine(request)``, turns the request into a
-   ``CombineRecipe`` and runs ``ops_for(tavi_data, recipe)`` — the same entry
-   point a stored result's recipe is rerun through:
+   ``CombineRecipe`` and runs ``ops_for(tavi_data, recipe, normalization)``,
+   which lives in the same module — the same entry point a stored result's
+   recipe is rerun through, with that result's ``tavimeta.normalization``:
 
    .. list-table::
       :header-rows: 1
@@ -293,8 +291,9 @@ CombineModel
           column not listed — so a ``norm`` left out would be gone before a
           rebin could weigh by it.
       * - Settings
-        - The 1D modes' settings are recorded exactly as asked for. A
-          histogram's ``HistogramGridRequest`` is resolved against the data:
+        - A rebin's ``normalization`` is split off and passed to the op, which
+          records it in the result's ``tavimeta.normalization``; the rest of a
+          1D mode's settings is recorded exactly as asked for. A histogram's ``HistogramGridRequest`` is resolved against the data:
           each axis's ``AxisGrid`` (Start/Stop/Step, any of them blank) becomes
           the edges ``HistogramSettings`` keeps.
       * - Failure
@@ -316,7 +315,7 @@ CombineModel
                source_scan_uuids=[scan_a.uuid, scan_b.uuid],
                x_axis="qh",
                y_axis="detector",
-               settings=EqualStepSettings(
+               settings=EqualStepRequest(
                    step=0.02, start=0, finish=2, normalization=Normalization(column="monitor", value=10000)
                ),
            )
@@ -324,10 +323,11 @@ CombineModel
 
    ``CombineRequest`` (``tavi.library.data.combine_request``) is the request
    itself: the origins, the axes, and ``settings`` — one model per mode, chosen
-   by its ``RebinMode`` tag like the recipe's. Tolerance, equal-step and append
-   reuse the recipe's own settings models, because they are asked for exactly
-   as they are recorded; only a histogram has a request form of its own,
-   ``HistogramGridRequest``. It subscribes to nothing: running a combination is
+   by its ``RebinMode`` tag like the recipe's. An append reuses the recipe's
+   ``AppendSettings``. ``ToleranceRequest`` and ``EqualStepRequest`` extend the
+   recipe's settings with the ``normalization`` to weigh by, which the recipe
+   leaves to the result's ``tavimeta``. A histogram has a request form of its
+   own, ``HistogramGridRequest``, since its grid rule is resolved into edges. It subscribes to nothing: running a combination is
    a request exactly one model answers, so it is a direct call through the
    proxy, and the result is broadcast as an event. See
    :doc:`/guides/event_broker`.
@@ -350,7 +350,7 @@ CombineModel
       * - ``start``/``finish``, ``AxisGrid.start``/``stop``
         - ``FiniteFloat`` or ``None``; when both are given, the upper lies
           above the lower
-      * - a rebin's ``normalization``
+      * - a rebin request's ``normalization``
         - ``Weighting``: a trimmed, non-blank column and a positive, finite
           multiplication. A raw scan's ``Normalization`` is unconstrained,
           since a loader's preset may be blank or zero.
@@ -382,7 +382,7 @@ the view works in scan **names**, the model in **uuids**.
         User->>Panel: Add Scans
         Note over Panel: stages the focused scans,<br/>the view lists their names
         User->>Panel: Combine
-        Note over Panel: builds the visible tab's settings<br/>and the CombineRequest;<br/>pydantic refusal → ReportErrorEvent
+        Note over Panel: builds the visible tab's settings<br/>and the CombineRequest,<br/>pydantic refusal → ReportErrorEvent
         Panel->>Model: combine(CombineRequest)
         Model->>Ops: exec()
         Ops-->>Model: ProcessedScan
@@ -523,8 +523,8 @@ Provenance is the origin scans
 
 ``prov.contributing_scans`` maps each origin uuid to weight 1 — the field's
 intended use for derived scans, appending never modifying weights. ``raw_file``
-is empty, because a combined scan has no file of its own. The origins' friendly
-names appear in the combined scan's ``tavimeta.friendly_name``, joined with
+is empty, because a processed scan has no file of its own. The origins' friendly
+names appear in the processed scan's ``tavimeta.friendly_name``, joined with
 ``+``.
 
 The recipe is enough to rerun the combination
@@ -533,8 +533,9 @@ The recipe is enough to rerun the combination
 Every ``ProcessedScan`` and ``HistogramData`` carries a ``CombineRecipe``
 (``tavi.library.data.combine_recipe``): the origin uuids, the exact columns the
 op was given, and the mode's settings — so the result says what it is without
-anyone reading its friendly name. ``ops_for(tavi_data, recipe).exec()``
-(``tavi.library.data.combine``) rebuilds it from the same raw scans.
+anyone reading its friendly name.
+``ops_for(tavi_data, scan.recipe, scan.tavimeta.normalization).exec()``
+(``tavi.backend.model.combine_model``) rebuilds it from the same raw scans.
 
 Each origin is a ``CombineSource(order, uuid)``, ``order`` 0 being appended
 first. The order is stated rather than left to the origin's place in a list
@@ -556,21 +557,23 @@ stores, so no field is meaningful only in some modes:
    * - ``AppendSettings``
      - none
    * - ``ToleranceSettings``
-     - ``tol``, ``normalization``
+     - ``tol``
    * - ``EqualStepSettings``
      - ``step``, ``start``, ``finish`` (``None`` is read off the data, which
-       raw scans never change), ``normalization``
+       raw scans never change)
    * - ``HistogramSettings``
-     - ``x_edges``, ``y_edges``, ``normalization``
+     - ``x_edges``, ``y_edges``
 
 A histogram records the edges ``numpy.histogramdd`` laid rather than what was
 asked for: a bin count, the panel's Start/Stop/Step and one-bin-per-position
 all resolve to edges, and the edges are what reproduce the map. A recipe's
-``dimension`` (``ScanDimension.ONE_D``/``TWO_D``) follows from its mode.
+``dimension`` (``ScanDimension.ONE_D``/``TWO_D``) follows from its mode; a
+mode it does not know is refused rather than taken as 1D.
 
-``background`` is a placeholder: background subtraction is not implemented,
-so it is always ``None``, and ``ops_for`` refuses a recipe that sets it rather
-than silently ignoring it.
+A rebin's normalization is not in the recipe. Every rebin already records it in
+the result's ``tavimeta.normalization``, where every scan keeps what its
+intensity is counted against, so storing it twice would only let the two
+disagree. A rerun passes it back to ``ops_for`` from there.
 
 ``Normalization(column, value)`` (``tavi.library.data.normalization``) is one
 type wherever intensity is "per ``value`` of ``column``": a raw scan's counting
@@ -578,38 +581,44 @@ preset, a rebin's weighting column and multiplication, and a histogram's. It
 replaces the ``(str, float)`` tuples ``TaviMetadata`` and ``CombineRequest``
 carried before.
 
-Every combined scan serializes to JSON
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Every processed scan serializes to JSON
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 ``UUID`` serializes as its bare string, because every ``TaviData`` store and
 ``prov.contributing_scans`` is a dict keyed by it and JSON object keys must be
 strings; it validates from either form. ``HistogramData``'s grids are typed
-``FloatArray``/``IntArray`` (``tavi.library.data.ndarray``): numpy arrays in
+``FloatArray``/``IntArray`` (``tavi.meta.ndarray``): numpy arrays in
 Python, nested lists in JSON, a ``NaN`` bin written as ``null`` and read back as
-``NaN``. ``TaviData`` with raw and combined scans round-trips through
+``NaN``. ``TaviData`` with raw and processed scans round-trips through
 ``model_dump_json``/``model_validate_json``.
 
-Each combined scan stores its kind
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Each processed scan stores its kind
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+``HistogramData`` is a ``ProcessedScan``: a subclass that adds the map. A plain
 ``ProcessedScan.dimension`` is always ``ScanDimension.ONE_D`` and
 ``HistogramData.dimension`` always ``ScanDimension.TWO_D``
 (``tavi.library.data.enum.scan_dimension``), written to JSON as ``"1d"`` and
-``"2d"``. ``TaviData.processed_scans`` and ``SaveProcessedScanEvent`` are typed
-``CombinedScan``, the union of the two chosen by ``dimension``, so a saved
+``"2d"``. ``SaveProcessedScanEvent`` is typed ``ProcessedScan``, which a
+histogram already is. ``TaviData.processed_scans`` is typed
+``StoredProcessedScan``, the two classes told apart by ``dimension``, so a saved
 project says which kind each entry is and loading reads the tag instead of
-guessing from which fields are present — a map relabelled ``"1d"`` is refused rather than read as a ``ProcessedScan``
-with its grids dropped. A scan also refuses a ``recipe`` whose ``dimension``
-differs from its own, so a 1D scan can never claim a histogram's recipe.
+guessing from which fields are present — a map relabelled ``"1d"`` is refused
+rather than read as a ``ProcessedScan`` with its grids dropped. A scan also
+refuses a ``recipe`` whose ``dimension`` differs from its own, so a 1D scan can
+never claim a histogram's recipe.
 
-The tags are enums, not ``Literal`` types
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Because a histogram passes ``isinstance(scan, ProcessedScan)``, code that
+treats the two differently checks for ``HistogramData`` first.
 
-pydantic's built-in discriminator needs each member to declare its tag as a
-``Literal``. Instead, each member declares the enum (``RebinMode``,
-``ScanDimension``) with its own member as a frozen default, and
-``enum_tagged_union`` (``tavi.library.data.enum_union``) builds the union with a
-callable discriminator that reads that enum's value. ``check_own_tag``, run by
-every member's validator, refuses an instance carrying another member's tag, and
-the frozen field keeps it from being reassigned later. A tag missing from JSON is
-refused rather than defaulted.
+The tags are ``Literal`` enum members
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Each settings model types ``mode`` as a ``Literal`` of its own ``RebinMode``
+member, and each scan class types ``dimension`` as a ``Literal`` of its own
+``ScanDimension`` member; ``HistogramData`` narrows the one it inherits. That
+lets pydantic's built-in ``Field(discriminator=...)`` pick the class, from
+Python objects and from JSON alike, and refuse an instance built with another
+member's tag. A ``frozen`` default alone would not: it only stops the field from
+being reassigned after construction, so it is kept alongside the ``Literal`` for
+that. A tag missing from JSON is refused rather than defaulted.

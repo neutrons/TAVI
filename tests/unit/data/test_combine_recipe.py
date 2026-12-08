@@ -6,14 +6,15 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
+from tavi.backend.model.combine_model import ops_for
 from tavi.library.data.algorithms.histogram import Histogram
-from tavi.library.data.combine import CombineOps, ops_for
+from tavi.library.data.combine import CombineOps
 from tavi.library.data.combine_recipe import (
     AppendSettings,
     CombineRecipe,
+    CombineSource,
     EqualStepSettings,
     HistogramSettings,
-    CombineSource,
     ToleranceSettings,
     sources_in_order,
 )
@@ -93,9 +94,7 @@ def test_tolerance_rebin_records_its_tolerance_and_normalization():
     result = CombineOps(tavi_data, uuids, COLUMNS, norm="monitor", tol=0.1, multiplication=1e4).exec()
 
     assert result.recipe.columns == COLUMNS
-    assert result.recipe.settings == ToleranceSettings(
-        tol=0.1, normalization=Normalization(column="monitor", value=1e4)
-    )
+    assert result.recipe.settings == ToleranceSettings(tol=0.1)
     assert result.tavimeta.normalization == Normalization(column="monitor", value=1e4)
 
 
@@ -104,9 +103,8 @@ def test_equal_step_rebin_records_its_grid_as_given():
 
     result = CombineOps(tavi_data, uuids, COLUMNS, norm="monitor", step=0.5, start=0.75).exec()
 
-    assert result.recipe.settings == EqualStepSettings(
-        step=0.5, start=0.75, finish=None, normalization=Normalization(column="monitor")
-    )
+    assert result.recipe.settings == EqualStepSettings(step=0.5, start=0.75, finish=None)
+    assert result.tavimeta.normalization == Normalization(column="monitor")
 
 
 def test_histogram_records_the_edges_it_laid_rather_than_the_bin_count_it_was_given():
@@ -118,7 +116,7 @@ def test_histogram_records_the_edges_it_laid_rather_than_the_bin_count_it_was_gi
     assert isinstance(settings, HistogramSettings)
     assert settings.x_edges == pytest.approx(result.x_edges.tolist())
     assert settings.y_edges == pytest.approx(result.y_edges.tolist())
-    assert settings.normalization == Normalization(column="monitor", value=10)
+    assert result.tavimeta.normalization == Normalization(column="monitor", value=10)
     assert result.recipe.columns == HISTOGRAM_COLUMNS
     assert result.recipe.is_2d
 
@@ -150,7 +148,7 @@ def test_rerunning_a_1d_recipe_reproduces_the_result(ops_args):
     columns = ops_args.pop("columns")
     original = CombineOps(tavi_data, uuids, columns, **ops_args).exec()
 
-    rerun = ops_for(tavi_data, original.recipe).exec()
+    rerun = ops_for(tavi_data, original.recipe, original.tavimeta.normalization).exec()
 
     assert rerun.uuid != original.uuid
     assert rerun.data == original.data
@@ -162,7 +160,7 @@ def test_rerunning_a_histogram_recipe_reproduces_the_map():
     tavi_data, uuids = make_two_scans()
     original = Histogram(tavi_data, uuids, HISTOGRAM_COLUMNS, multiplication=10).exec()
 
-    rerun = ops_for(tavi_data, original.recipe).exec()
+    rerun = ops_for(tavi_data, original.recipe, original.tavimeta.normalization).exec()
 
     assert isinstance(rerun, HistogramData)
     np.testing.assert_array_equal(rerun.x_edges, original.x_edges)
@@ -173,14 +171,20 @@ def test_rerunning_a_histogram_recipe_reproduces_the_map():
     assert rerun.recipe == original.recipe
 
 
-def test_a_recipe_with_a_background_is_refused_until_subtraction_exists():
+def test_rerunning_a_rebin_without_its_normalization_is_refused():
     tavi_data, uuids = make_two_scans()
-    recipe = CombineRecipe(
-        sources=sources_in_order(uuids), columns=["qh", "detector"], settings=AppendSettings(), background=uuids[0]
-    )
+    original = CombineOps(tavi_data, uuids, COLUMNS, norm="monitor", tol=0.1).exec()
 
-    with pytest.raises(ValueError, match="background"):
-        ops_for(tavi_data, recipe)
+    with pytest.raises(ValueError, match="needs a normalization"):
+        ops_for(tavi_data, original.recipe, None)
+
+
+def test_an_append_refuses_a_normalization():
+    tavi_data, uuids = make_two_scans()
+    original = CombineOps(tavi_data, uuids, ["qh", "detector"]).exec()
+
+    with pytest.raises(ValueError, match="applies no normalization"):
+        ops_for(tavi_data, original.recipe, Normalization(column="monitor"))
 
 
 # --- JSON --------------------------------------------------------------------------------
@@ -190,9 +194,9 @@ def test_a_recipe_with_a_background_is_refused_until_subtraction_exists():
     "settings",
     [
         AppendSettings(),
-        ToleranceSettings(tol=0.1, normalization=Normalization(column="monitor", value=1e4)),
-        EqualStepSettings(step=0.5, start=None, finish=2.0, normalization=Normalization(column="time")),
-        HistogramSettings(x_edges=[0.0, 1.0], y_edges=[0.0, 0.5, 1.0], normalization=Normalization(column="mcu")),
+        ToleranceSettings(tol=0.1),
+        EqualStepSettings(step=0.5, start=None, finish=2.0),
+        HistogramSettings(x_edges=[0.0, 1.0], y_edges=[0.0, 0.5, 1.0]),
     ],
     ids=["append", "tolerance", "equal_step", "histogram"],
 )
@@ -231,7 +235,7 @@ def test_histogram_round_trips_through_json_keeping_empty_bins_nan():
     assert restored.tavimeta == original.tavimeta
 
 
-def test_tavi_data_round_trips_its_raw_and_combined_scans_through_json():
+def test_tavi_data_round_trips_its_raw_and_processed_scans_through_json():
     tavi_data, uuids = make_two_scans()
     for result in (
         CombineOps(tavi_data, uuids, COLUMNS, norm="monitor", step=0.5).exec(),
@@ -249,7 +253,7 @@ def test_tavi_data_round_trips_its_raw_and_combined_scans_through_json():
 # --- dimension ---------------------------------------------------------------------------
 
 
-def test_combined_scans_name_their_dimension_on_disk():
+def test_processed_scans_name_their_dimension_on_disk():
     tavi_data, uuids = make_two_scans()
     scan = CombineOps(tavi_data, uuids, COLUMNS, norm="monitor", step=0.5).exec()
     histogram = Histogram(tavi_data, uuids, HISTOGRAM_COLUMNS, bins=[2, 2]).exec()
@@ -260,7 +264,13 @@ def test_combined_scans_name_their_dimension_on_disk():
     assert histogram.recipe.dimension is ScanDimension.TWO_D
 
 
-def test_tavi_data_loads_each_combined_scan_by_its_stored_dimension():
+def test_a_histogram_is_a_processed_scan():
+    tavi_data, uuids = make_two_scans()
+
+    assert isinstance(Histogram(tavi_data, uuids, HISTOGRAM_COLUMNS, bins=[2, 2]).exec(), ProcessedScan)
+
+
+def test_tavi_data_loads_each_processed_scan_by_its_stored_dimension():
     tavi_data, uuids = make_two_scans()
     histogram = Histogram(tavi_data, uuids, HISTOGRAM_COLUMNS, bins=[2, 2]).exec()
     tavi_data.processed_scans[histogram.uuid] = histogram
@@ -273,18 +283,16 @@ def test_tavi_data_loads_each_combined_scan_by_its_stored_dimension():
         TaviData.model_validate(stored)
 
 
-def test_a_combined_scan_refuses_a_recipe_of_the_other_dimension():
+def test_a_processed_scan_refuses_a_recipe_of_the_other_dimension():
     tavi_data, uuids = make_two_scans()
     scan = CombineOps(tavi_data, uuids, ["qh", "detector"]).exec()
     histogram_recipe = CombineRecipe(
         sources=sources_in_order(uuids),
         columns=HISTOGRAM_COLUMNS,
-        settings=HistogramSettings(
-            x_edges=[0.0, 1.0], y_edges=[0.0, 1.0], normalization=Normalization(column="monitor")
-        ),
+        settings=HistogramSettings(x_edges=[0.0, 1.0], y_edges=[0.0, 1.0]),
     )
 
-    with pytest.raises(ValidationError, match="1d combined scan cannot carry a 2d"):
+    with pytest.raises(ValidationError, match="1d processed scan cannot carry a 2d"):
         ProcessedScan(
             uuid=scan.uuid,
             data=scan.data,
@@ -296,15 +304,15 @@ def test_a_combined_scan_refuses_a_recipe_of_the_other_dimension():
 
 
 def test_settings_refuse_another_modes_tag():
-    with pytest.raises(ValidationError, match="ToleranceSettings.mode must be tolerance"):
-        ToleranceSettings(mode=RebinMode.EQUAL_STEP, tol=0.1, normalization=Normalization(column="monitor"))
+    with pytest.raises(ValidationError, match="mode"):
+        ToleranceSettings(mode=RebinMode.EQUAL_STEP, tol=0.1)
 
 
 def test_a_processed_scan_refuses_the_2d_tag():
     tavi_data, uuids = make_two_scans()
     scan = CombineOps(tavi_data, uuids, ["qh", "detector"]).exec()
 
-    with pytest.raises(ValidationError, match="ProcessedScan.dimension must be 1d"):
+    with pytest.raises(ValidationError, match="dimension"):
         ProcessedScan(**{**dict(scan), "dimension": ScanDimension.TWO_D})
 
 
@@ -353,7 +361,7 @@ def test_rerunning_follows_the_stated_order():
         settings=AppendSettings(),
     )
 
-    result = ops_for(tavi_data, reversed_order).exec()
+    result = ops_for(tavi_data, reversed_order, None).exec()
 
     assert result.data.data["qh"] == [1.02, 3.0, 1.0, 2.0]
     assert result.tavimeta.friendly_name == "scan0002+scan0001"

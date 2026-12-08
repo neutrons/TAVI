@@ -7,8 +7,14 @@ from pydantic import ValidationError
 from tavi.backend.model.interface.combine_model_interface import CombineModelInterface
 from tavi.frontend.presenter.abstract_presenter import AbstractPresenter
 from tavi.frontend.view.combine_view import CombineView
-from tavi.library.data.combine_recipe import AppendSettings, EqualStepSettings, ModeSettings, ToleranceSettings
-from tavi.library.data.combine_request import AxisGrid, CombineRequest, HistogramGridRequest
+from tavi.library.data.combine_recipe import AppendSettings, ModeSettings
+from tavi.library.data.combine_request import (
+    AxisGrid,
+    CombineRequest,
+    EqualStepRequest,
+    HistogramGridRequest,
+    ToleranceRequest,
+)
 from tavi.library.data.enum.rebin_mode import RebinMode
 from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import UUID
@@ -95,17 +101,20 @@ class CombinePresenter(AbstractPresenter):
         normalization = Normalization(column=view.normalization(), value=view.multiplication())
         mode = view.rebin_mode()
         if mode is RebinMode.TOLERANCE:
-            return ToleranceSettings(tol=view.rebin_tolerance(), normalization=normalization)
+            return ToleranceRequest(tol=view.rebin_tolerance(), normalization=normalization)
         if mode is RebinMode.EQUAL_STEP:
-            return EqualStepSettings(
+            return EqualStepRequest(
                 step=view.rebin_step(), start=view.rebin_start(), finish=view.rebin_stop(), normalization=normalization
             )
-        return HistogramGridRequest(
-            z_axis=view.histogram_z_axis(),
-            normalization=normalization,
-            x=AxisGrid(start=view.histogram_x_start(), stop=view.histogram_x_stop(), step=view.histogram_x_step()),
-            y=AxisGrid(start=view.histogram_y_start(), stop=view.histogram_y_stop(), step=view.histogram_y_step()),
-        )
+        if mode is RebinMode.HISTOGRAM:
+            return HistogramGridRequest(
+                z_axis=view.histogram_z_axis(),
+                normalization=normalization,
+                x=AxisGrid(start=view.histogram_x_start(), stop=view.histogram_x_stop(), step=view.histogram_x_step()),
+                y=AxisGrid(start=view.histogram_y_start(), stop=view.histogram_y_stop(), step=view.histogram_y_step()),
+            )
+        # A tab the panel gained without a branch here is a bug, not a histogram.
+        raise ValueError(f"Unrecognized mode value: {mode=}")
 
     def _combine(self, settings: Callable[[], ModeSettings]) -> None:
         """Build the request the panel describes and ask the model to run it; a request pydantic refuses is reported."""

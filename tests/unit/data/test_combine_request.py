@@ -5,8 +5,14 @@ import math
 import pytest
 from pydantic import ValidationError
 
-from tavi.library.data.combine_recipe import AppendSettings, EqualStepSettings, HistogramSettings, ToleranceSettings
-from tavi.library.data.combine_request import AxisGrid, CombineRequest, HistogramGridRequest
+from tavi.library.data.combine_recipe import AppendSettings, HistogramSettings, ToleranceSettings
+from tavi.library.data.combine_request import (
+    AxisGrid,
+    CombineRequest,
+    EqualStepRequest,
+    HistogramGridRequest,
+    ToleranceRequest,
+)
 from tavi.library.data.enum.rebin_mode import RebinMode
 from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import UUID
@@ -46,7 +52,7 @@ def test_a_request_needs_at_least_one_scan():
 
 
 def test_the_mode_is_read_from_the_settings():
-    request = make_request(settings=ToleranceSettings(tol=0.1, normalization=MONITOR))
+    request = make_request(settings=ToleranceRequest(tol=0.1, normalization=MONITOR))
 
     assert request.rebin_mode is RebinMode.TOLERANCE
 
@@ -54,38 +60,38 @@ def test_the_mode_is_read_from_the_settings():
 @pytest.mark.parametrize("tol", [0, -0.1, math.nan, math.inf])
 def test_a_tolerance_must_be_positive_and_finite(tol):
     with pytest.raises(ValidationError, match="tol"):
-        ToleranceSettings(tol=tol, normalization=MONITOR)
+        ToleranceRequest(tol=tol, normalization=MONITOR)
 
 
 @pytest.mark.parametrize("step", [0, -1, math.nan])
 def test_a_step_must_be_positive_and_finite(step):
     with pytest.raises(ValidationError, match="step"):
-        EqualStepSettings(step=step, normalization=MONITOR)
+        EqualStepRequest(step=step, normalization=MONITOR)
 
 
 def test_a_step_is_required():
     with pytest.raises(ValidationError, match="step"):
-        EqualStepSettings(step=None, normalization=MONITOR)
+        EqualStepRequest(step=None, normalization=MONITOR)
 
 
 def test_equal_step_stop_must_lie_above_start():
     with pytest.raises(ValidationError, match="Stop must be greater than Start"):
-        EqualStepSettings(step=0.1, start=2.0, finish=2.0, normalization=MONITOR)
+        EqualStepRequest(step=0.1, start=2.0, finish=2.0, normalization=MONITOR)
 
 
 def test_equal_step_edges_may_each_be_left_out():
-    settings = EqualStepSettings(step=0.1, finish=2.0, normalization=MONITOR)
+    settings = EqualStepRequest(step=0.1, finish=2.0, normalization=MONITOR)
 
     assert (settings.start, settings.finish) == (None, 2.0)
 
 
 def test_a_rebin_needs_a_normalization_column():
     with pytest.raises(ValidationError, match="normalization column"):
-        ToleranceSettings(tol=0.1, normalization=Normalization(column="  "))
+        ToleranceRequest(tol=0.1, normalization=Normalization(column="  "))
 
 
 def test_a_rebin_normalization_column_is_trimmed():
-    settings = ToleranceSettings(tol=0.1, normalization=Normalization(column=" mcu ", value=10))
+    settings = ToleranceRequest(tol=0.1, normalization=Normalization(column=" mcu ", value=10))
 
     assert settings.normalization == Normalization(column="mcu", value=10)
 
@@ -93,7 +99,7 @@ def test_a_rebin_normalization_column_is_trimmed():
 @pytest.mark.parametrize("value", [0, -10, math.inf])
 def test_a_rebin_multiplication_must_be_positive_and_finite(value):
     with pytest.raises(ValidationError, match="Multiplication"):
-        ToleranceSettings(tol=0.1, normalization=Normalization(column="monitor", value=value))
+        ToleranceRequest(tol=0.1, normalization=Normalization(column="monitor", value=value))
 
 
 def test_a_raw_scan_normalization_may_still_be_blank_or_zero():
@@ -136,9 +142,9 @@ def test_a_request_round_trips_through_json_as_its_own_mode():
 
 def test_recorded_histogram_edges_must_bound_bins():
     with pytest.raises(ValidationError, match="strictly increasing"):
-        HistogramSettings(x_edges=[0.0, 0.0, 1.0], y_edges=[0.0, 1.0], normalization=MONITOR)
+        HistogramSettings(x_edges=[0.0, 0.0, 1.0], y_edges=[0.0, 1.0])
 
 
 def test_a_recipe_loaded_from_disk_is_held_to_the_same_rules():
     with pytest.raises(ValidationError):
-        ToleranceSettings.model_validate_json('{"mode": "tolerance", "tol": 0, "normalization": {"column": "m"}}')
+        ToleranceSettings.model_validate_json('{"mode": "tolerance", "tol": 0}')

@@ -65,7 +65,7 @@ class AppendOp(ProcessOps):
                 friendly_name="",
                 friendly_path="",
             ),
-            # a combined scan has no file of its own.
+            # a processed scan has no file of its own.
             prov=Provenance(raw_file="", contributing_scans={}),
             recipe=CombineRecipe(
                 sources=sources_in_order(self.uuids), columns=list(self.columns), settings=AppendSettings()

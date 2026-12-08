@@ -147,8 +147,8 @@ HistogramData
 
 .. class:: HistogramData
 
-   A ``Scan`` (``BaseModel, Scan``, every field writable, like
-   ``ProcessedScan``) carrying a 2D intensity map. Every grid is shaped
+   A ``ProcessedScan`` subclass (every field writable) carrying a 2D
+   intensity map. Every grid is shaped
    ``(n_x, n_y)``, ``numpy.histogramdd``'s own order.
 
    .. list-table::
@@ -173,7 +173,8 @@ HistogramData
         - The x and y column names.
       * - ``tavimeta.normalization``
         - ``Normalization``
-        - The norm column and ``multiplication``.
+        - The norm column and ``multiplication``; the recipe leaves them here,
+          and a rerun reads them back from here.
       * - ``intensity_name``
         - ``str``
         - The z column the intensity was binned from.
@@ -283,21 +284,21 @@ columns. Each grid's ``(n_x, n_y)`` shape travels with it and plotting needs no
 conversion.
 
 The grids are typed ``FloatArray`` / ``IntArray``
-(``tavi.library.data.ndarray``), which stay arrays in Python and deep copies
+(``tavi.meta.ndarray``), which stay arrays in Python and deep copies
 but serialize to nested lists in JSON, an empty bin's ``NaN`` as ``null`` and
 back, so a stored map serializes with ``TaviData`` like any other scan.
 
 Stored beside the 1D combinations, run outside ``CombineOps``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``Histogram`` is not a ``ProcessOps`` subclass, whose ``exec`` contract returns
-a ``ProcessedScan``, and ``CombineOps`` has no 2D mode. The Combine panel's
+``Histogram`` is not a ``ProcessOps`` subclass, and ``CombineOps`` has no 2D
+mode. The Combine panel's
 Histogram tab reaches it through ``CombineModel`` instead, which turns each
 axis's Start/Stop/Step into explicit bin edges (a blank Step gives one bin per
 measured position, values within ``POSITION_TOL`` counting as one, with edges
 midway between neighbours) and runs it; ``Histogram.exec()`` stores the result
-in ``TaviData.processed_scans`` — typed ``CombinedScan``, ``ProcessedScan |
+in ``TaviData.processed_scans`` — typed ``StoredProcessedScan``, ``ProcessedScan |
 HistogramData`` told apart by ``dimension`` — so
-a map is listed, renamed and focused like any other combination. Clicking it
+a map is listed, renamed and focused like any other processed scan. Clicking it
 publishes ``FocusHistogramEvent`` and the plotter draws it with
 ``pcolormesh`` (see :doc:`frontend/visualization_flow`).

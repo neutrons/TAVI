@@ -1,8 +1,9 @@
 """What a user asked a combination to be, validated as it is built."""
 
-from typing import Optional
+import math
+from typing import Annotated, Literal, Optional
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import AfterValidator, BaseModel, Field, model_validator
 
 from tavi.library.data.combine_recipe import (
     AppendSettings,
@@ -12,12 +13,25 @@ from tavi.library.data.combine_recipe import (
     ModeSettings,
     PositiveFloat,
     ToleranceSettings,
-    Weighting,
     check_ordered,
 )
 from tavi.library.data.enum.rebin_mode import RebinMode
-from tavi.library.data.enum_union import enum_tagged_union
 from tavi.library.data.identifier import UUID
+from tavi.library.data.normalization import Normalization
+
+
+def _weighting(normalization: Normalization) -> Normalization:
+    """A rebin's normalization: a column to weigh by and a positive, finite scale."""
+    column = normalization.column.strip()
+    if not column:
+        raise ValueError("Binning data require a normalization column, either mcu or time.")
+    if not math.isfinite(normalization.value) or normalization.value <= 0:
+        raise ValueError(f"Multiplication must be a positive, finite number, got {normalization.value!r}.")
+    return normalization.model_copy(update={"column": column})
+
+
+#: The ``Normalization`` a rebin weighs by. A raw scan's preset may be blank or zero; a rebin's may not.
+Weighting = Annotated[Normalization, AfterValidator(_weighting)]
 
 
 class AxisGrid(BaseModel):
@@ -37,32 +51,39 @@ class AxisGrid(BaseModel):
         return self
 
 
+class ToleranceRequest(ToleranceSettings):
+    """A tolerance rebin as asked for: the recipe's settings plus the normalization to weigh by."""
+
+    normalization: Weighting
+
+
+class EqualStepRequest(EqualStepSettings):
+    """An equal-step rebin as asked for: the recipe's settings plus the normalization to weigh by."""
+
+    normalization: Weighting
+
+
 class HistogramGridRequest(ModeSettings):
     """
     A histogram as asked for: the counts column, its normalization and a grid rule per map axis.
 
-    Unlike the other modes, what is asked for is not what is recorded: ``CombineModel`` reads
+    Unlike the other modes, the grid asked for is not what is recorded: ``CombineModel`` reads
     the data to resolve each axis's rule into the edges ``HistogramSettings`` keeps.
     """
 
-    mode: RebinMode = Field(default=RebinMode.HISTOGRAM, frozen=True)
+    mode: Literal[RebinMode.HISTOGRAM] = Field(default=RebinMode.HISTOGRAM, frozen=True)
     z_axis: ColumnName
     normalization: Weighting
     x: AxisGrid = Field(default_factory=AxisGrid)
     y: AxisGrid = Field(default_factory=AxisGrid)
 
 
-#: One mode's settings, as the visible tab of the Combine panel describes them. The 1D modes
-#: are asked for exactly as they are recorded, so they share the recipe's settings models.
-CombineRequestSettings = enum_tagged_union(
-    "mode",
-    {
-        RebinMode.NONE: AppendSettings,
-        RebinMode.TOLERANCE: ToleranceSettings,
-        RebinMode.EQUAL_STEP: EqualStepSettings,
-        RebinMode.HISTOGRAM: HistogramGridRequest,
-    },
-)
+#: One mode's settings, as the visible tab of the Combine panel describes them. The 1D rebins
+#: are asked for as they are recorded plus a normalization, which the result keeps in its
+#: ``tavimeta`` rather than in its recipe.
+CombineRequestSettings = Annotated[
+    AppendSettings | ToleranceRequest | EqualStepRequest | HistogramGridRequest, Field(discriminator="mode")
+]
 
 
 class CombineRequest(BaseModel):

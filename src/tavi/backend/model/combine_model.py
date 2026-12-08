@@ -7,17 +7,26 @@ import numpy as np
 
 from tavi.backend.model.interface.combine_model_interface import CombineModelInterface
 from tavi.library.data.algorithms.histogram import POSITION_TOL, Histogram, measured_positions
-from tavi.library.data.combine import CombineOps, ops_for
+from tavi.library.data.combine import CombineOps
 from tavi.library.data.combine_recipe import (
+    AppendSettings,
     CombineRecipe,
     EqualStepSettings,
     HistogramSettings,
+    ModeSettings,
     ToleranceSettings,
     sources_in_order,
 )
-from tavi.library.data.combine_request import AxisGrid, CombineRequest, HistogramGridRequest
+from tavi.library.data.combine_request import (
+    AxisGrid,
+    CombineRequest,
+    EqualStepRequest,
+    HistogramGridRequest,
+    ToleranceRequest,
+)
 from tavi.library.data.model_response import ModelResponse, ResponseCode
-from tavi.library.data.scan import UUID, HistogramData, ProcessedScan
+from tavi.library.data.normalization import Normalization
+from tavi.library.data.scan import UUID, ProcessedScan
 from tavi.library.data.tavi_data import TaviData
 from tavi.meta.event.event_broker import EventBroker
 from tavi.meta.event.type.exception_event import ReportErrorEvent
@@ -65,22 +74,28 @@ class CombineModel(CombineModelInterface):
 
     def _build_ops(self, request: CombineRequest) -> CombineOps | Histogram:
         """Translate a request into the op it describes, raising ValueError on anything unusable."""
-        return ops_for(self._tavi_data, self._recipe(request))
+        normalization = getattr(request.settings, "normalization", None)
+        return ops_for(self._tavi_data, self._recipe(request), normalization)
 
     def _recipe(self, request: CombineRequest) -> CombineRecipe:
         """Turn a request into the recipe it describes - what the result records and a rerun reads."""
-        settings = request.settings
+        requested = request.settings
         columns = [request.x_axis, request.y_axis]
-        if isinstance(settings, HistogramGridRequest):
-            # always all four, so a column standing in two roles is refused by name rather than
-            # leaving the histogram a column short.
-            columns += [settings.z_axis, settings.normalization.column]
-            settings = self._histogram_settings(request, settings)
-        elif isinstance(settings, (ToleranceSettings, EqualStepSettings)):
-            # The append drops every column it was not asked for, so a norm column left out here
-            # would be gone by the time the rebin needs to weigh by it.
-            if settings.normalization.column not in columns:
-                columns.append(settings.normalization.column)
+        settings: ModeSettings
+        if isinstance(requested, HistogramGridRequest):
+            # Always submit all four columns; a column given in two roles is refused by name
+            # downstream rather than leaving the histogram a column short.
+            columns += [requested.z_axis, requested.normalization.column]
+            settings = self._histogram_settings(request, requested)
+        elif isinstance(requested, (ToleranceRequest, EqualStepRequest)):
+            # Make sure the normalization column is carried: an axis can also be the normalization
+            # column, so it is only appended if not already present. The append drops every column
+            # it was not asked for, so one left out would be gone before the rebin weighs by it.
+            if requested.normalization.column not in columns:
+                columns.append(requested.normalization.column)
+            settings = _recipe_settings(requested)
+        else:
+            settings = requested
         return CombineRecipe(sources=sources_in_order(request.source_scan_uuids), columns=columns, settings=settings)
 
     def _histogram_settings(self, request: CombineRequest, grid: HistogramGridRequest) -> HistogramSettings:
@@ -89,7 +104,7 @@ class CombineModel(CombineModelInterface):
         # edges here - which also keeps a typed edge exactly where the user put it.
         x_edges = self._histogram_edges(request.source_scan_uuids, request.x_axis, "X", grid.x)
         y_edges = self._histogram_edges(request.source_scan_uuids, request.y_axis, "Y", grid.y)
-        return HistogramSettings(x_edges=x_edges.tolist(), y_edges=y_edges.tolist(), normalization=grid.normalization)
+        return HistogramSettings(x_edges=x_edges.tolist(), y_edges=y_edges.tolist())
 
     def _histogram_edges(self, uuids: list[UUID], column: str, label: str, grid: AxisGrid) -> np.ndarray:
         """
@@ -176,13 +191,69 @@ class CombineModel(CombineModelInterface):
             raise ValueError(f"Histogram column {column!r} has no finite values to lay a grid on.")
         return values
 
-    def _publish_save_processed_scan(self, scan: ProcessedScan | HistogramData) -> None:
+    def _publish_save_processed_scan(self, scan: ProcessedScan) -> None:
         self._event_broker.publish(SaveProcessedScanEvent(processed_scan=scan))
 
     def _report_error(self, message: str) -> ModelResponse:
         """Surface a combination failure to the user instead of failing silently."""
         self._event_broker.publish(ReportErrorEvent(error=NonRecoverableError(message, "")))
         return ModelResponse(code=ResponseCode.ERROR, message=message)
+
+
+def ops_for(
+    tavi_data: TaviData, recipe: CombineRecipe, normalization: Optional[Normalization]
+) -> CombineOps | Histogram:
+    """
+    Build the op that runs ``recipe`` against ``tavi_data``'s scans, weighted by ``normalization``.
+
+    Every combination, whether the Combine panel asked for it or it is being rerun from a
+    result's own ``recipe``, goes through here, so a recipe that reproduces a result is the
+    same recipe that made it. A rerun passes the result's ``tavimeta.normalization``, which is
+    where a rebin's normalization is recorded; an append takes none.
+    """
+    settings = recipe.settings
+    uuids, columns = recipe.source_scan_uuids, recipe.columns
+    if isinstance(settings, AppendSettings):
+        if normalization is not None:
+            raise ValueError("An append applies no normalization; pass None.")
+        return CombineOps(tavi_data, uuids, columns)
+    if normalization is None:
+        raise ValueError(f"A {settings.mode} rebin needs a normalization to weigh by.")
+    if isinstance(settings, HistogramSettings):
+        return Histogram(
+            tavi_data,
+            uuids,
+            columns,
+            bins=[np.asarray(settings.x_edges), np.asarray(settings.y_edges)],
+            multiplication=normalization.value,
+        )
+    if isinstance(settings, ToleranceSettings):
+        return CombineOps(
+            tavi_data,
+            uuids,
+            columns,
+            norm=normalization.column,
+            tol=settings.tol,
+            multiplication=normalization.value,
+        )
+    if isinstance(settings, EqualStepSettings):
+        return CombineOps(
+            tavi_data,
+            uuids,
+            columns,
+            norm=normalization.column,
+            step=settings.step,
+            start=settings.start,
+            finish=settings.finish,
+            multiplication=normalization.value,
+        )
+    raise TypeError(f"No combine op runs {type(settings).__name__}.")
+
+
+def _recipe_settings(requested: ToleranceRequest | EqualStepRequest) -> ToleranceSettings | EqualStepSettings:
+    """The recipe's settings for a 1D rebin request: everything asked for but the normalization."""
+    recorded = ToleranceSettings if isinstance(requested, ToleranceRequest) else EqualStepSettings
+    return recorded.model_validate(requested.model_dump(exclude={"normalization"}))
 
 
 def _message_of(error: Exception) -> str:

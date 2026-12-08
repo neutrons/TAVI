@@ -5,7 +5,7 @@ from typing import Optional
 from tavi.library.data.fit_entry import FitEntry, FitMember, FitOutcome, FitSummary
 from tavi.library.data.group_fit_entry import GroupFitOutcome
 from tavi.library.data.plot import Plot, PlotSeries
-from tavi.library.data.scan import UUID, CombinedScan, HistogramData, ProcessedScan, RawScan, Scan
+from tavi.library.data.scan import UUID, HistogramData, ProcessedScan, RawScan, Scan
 from tavi.meta.event.event_interface import Event
 
 
@@ -162,7 +162,7 @@ class SaveProcessedScanEvent(Event):
     so it is listed under Processed Scans
     """
 
-    processed_scan: CombinedScan
+    processed_scan: ProcessedScan
 
 
 class FocusPlotEvent(Event):

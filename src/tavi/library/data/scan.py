@@ -1,16 +1,15 @@
 """Scan object."""
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Annotated, Any, Dict, List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, Field, model_validator
 from pydantic.dataclasses import dataclass
 
 from tavi.library.data.combine_recipe import CombineRecipe
 from tavi.library.data.enum.scan_dimension import ScanDimension
-from tavi.library.data.enum_union import check_own_tag, enum_tagged_union
 from tavi.library.data.identifier import UUID, UUIDFactory, new_uuid
-from tavi.library.data.ndarray import FloatArray, IntArray
 from tavi.library.data.normalization import Normalization
+from tavi.meta.ndarray import FloatArray, IntArray
 
 # re-exported: UUID lived here before it moved out so that CombineRecipe could use it.
 __all__ = ["UUID", "UUIDFactory", "new_uuid"]
@@ -158,39 +157,41 @@ class RawScan(BaseModel, Scan):
 
 class ProcessedScan(BaseModel, Scan):
     """
-    A combined scan: appended or rebinned origins. Same as Scan, all fields read/write-able.
+    A scan derived from raw scans: appended or rebinned origins. Same as Scan, all fields read/write-able.
 
-    ``recipe`` records what the combination read, so it can be rerun from the origins.
-    ``dimension`` is always ``ScanDimension.ONE_D``; it is stored so a saved project says which kind of
-    combined scan each entry is, rather than leaving a loader to infer it from the fields.
+    ``recipe`` records what produced it, so it can be rerun from the origins.
+    ``dimension`` is stored so a saved project says which kind of processed scan each entry
+    is, rather than leaving a loader to infer it from the fields; a plain ``ProcessedScan`` is
+    always ``ScanDimension.ONE_D``.
     """
 
-    dimension: ScanDimension = Field(default=ScanDimension.ONE_D, frozen=True)
+    dimension: Literal[ScanDimension.ONE_D] = Field(default=ScanDimension.ONE_D, frozen=True)
     recipe: CombineRecipe
 
     @model_validator(mode="after")
     def _recipe_matches_dimension(self) -> "ProcessedScan":
-        check_own_tag(self, "dimension")
-        _check_recipe_dimension(self.dimension, self.recipe)
+        if self.recipe.dimension is not self.dimension:
+            raise ValueError(
+                f"A {self.dimension} processed scan cannot carry a {self.recipe.dimension} ({self.recipe.mode}) recipe."
+            )
         return self
 
 
-class HistogramData(BaseModel, Scan):
+class HistogramData(ProcessedScan):
     """
-    A scan binned onto a regular 2D intensity map, every grid shaped ``(n_x, n_y)``. All fields read/write-able.
+    A processed scan binned onto a regular 2D intensity map, every grid shaped ``(n_x, n_y)``.
 
-    Carries the ``Scan`` fields like any derived scan, plus the map: bin edges and centres per
-    axis and the per-bin ``intensity``, ``error``, point ``counts`` and summed ``norm_sums``,
-    with ``NaN`` intensity and error where no point fell. Every grid is the numpy array
+    Carries the ``ProcessedScan`` fields, plus the map: bin edges and centres per axis and the
+    per-bin ``intensity``, ``error``, point ``counts`` and summed ``norm_sums``, with ``NaN``
+    intensity and error where no point fell. Every grid is the numpy array
     ``numpy.histogramdd`` produced, so its shape travels with it, and serializes to JSON as
     nested lists. The x and y column names live in ``tavimeta.default_axis``, where every scan
-    keeps its axes; ``intensity_name`` names the column the intensity was binned from, and
-    ``recipe`` what the map was binned from, so it can be rerun from the origins.
-    ``dimension`` is always ``ScanDimension.TWO_D``, stored for the same reason as on ``ProcessedScan``.
+    keeps its axes; ``intensity_name`` names the column the intensity was binned from.
+    ``dimension`` is always ``ScanDimension.TWO_D``.
     """
 
-    dimension: ScanDimension = Field(default=ScanDimension.TWO_D, frozen=True)
-    recipe: CombineRecipe
+    # narrows the parent's tag to this class's own, which is what tells the two apart when a project is loaded.
+    dimension: Literal[ScanDimension.TWO_D] = Field(default=ScanDimension.TWO_D, frozen=True)  # type: ignore[assignment]
     intensity_name: str
     x_edges: FloatArray
     y_edges: FloatArray
@@ -201,18 +202,7 @@ class HistogramData(BaseModel, Scan):
     counts: IntArray
     norm_sums: FloatArray
 
-    @model_validator(mode="after")
-    def _recipe_matches_dimension(self) -> "HistogramData":
-        check_own_tag(self, "dimension")
-        _check_recipe_dimension(self.dimension, self.recipe)
-        return self
 
-
-def _check_recipe_dimension(dimension: ScanDimension, recipe: CombineRecipe) -> None:
-    """Refuse a combined scan whose recipe would rerun into the other kind of scan."""
-    if recipe.dimension is not dimension:
-        raise ValueError(f"A {dimension} combined scan cannot carry a {recipe.dimension} ({recipe.mode}) recipe.")
-
-
-# Either kind of combined scan, told apart by its stored ``dimension`` rather than by which fields it has.
-CombinedScan = enum_tagged_union("dimension", {ScanDimension.ONE_D: ProcessedScan, ScanDimension.TWO_D: HistogramData})
+#: A stored processed scan read back as the class its ``dimension`` names, so a saved histogram
+#: does not load as a plain ``ProcessedScan`` and lose its map.
+StoredProcessedScan = Annotated[ProcessedScan | HistogramData, Field(discriminator="dimension")]

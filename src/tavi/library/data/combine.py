@@ -2,19 +2,9 @@
 
 from typing import Optional, Sequence
 
-import numpy as np
-
 from tavi.library.data.algorithms.append_ops import AppendOp
 from tavi.library.data.algorithms.bin_by_tol import ToleranceRebinOps
 from tavi.library.data.algorithms.equal_step_bin import EqualStepRebinOps
-from tavi.library.data.algorithms.histogram import Histogram
-from tavi.library.data.combine_recipe import (
-    AppendSettings,
-    CombineRecipe,
-    EqualStepSettings,
-    HistogramSettings,
-    ToleranceSettings,
-)
 from tavi.library.data.enum.rebin_mode import RebinMode
 from tavi.library.data.process_op import ProcessOps
 from tavi.library.data.scan import (
@@ -169,49 +159,3 @@ class CombineOps(ProcessOps):
                 multiplication=self.multiplication,
             )
         return AppendOp(self.tavi_data, self.uuids, self.columns)
-
-
-def ops_for(tavi_data: TaviData, recipe: CombineRecipe) -> CombineOps | Histogram:
-    """
-    Build the op that runs ``recipe`` against ``tavi_data``'s scans - the one way a combination is described to run.
-
-    Every combination, whether the Combine panel asked for it or it is being rerun from a
-    result's own ``recipe``, goes through here, so a recipe that reproduces a result is the
-    same recipe that made it.
-    """
-    if recipe.background is not None:
-        raise ValueError("Combine background subtraction is not implemented yet.")
-
-    settings = recipe.settings
-    uuids, columns = recipe.source_scan_uuids, recipe.columns
-    if isinstance(settings, HistogramSettings):
-        return Histogram(
-            tavi_data,
-            uuids,
-            columns,
-            bins=[np.asarray(settings.x_edges), np.asarray(settings.y_edges)],
-            multiplication=settings.normalization.value,
-        )
-    if isinstance(settings, AppendSettings):
-        return CombineOps(tavi_data, uuids, columns)
-    if isinstance(settings, ToleranceSettings):
-        return CombineOps(
-            tavi_data,
-            uuids,
-            columns,
-            norm=settings.normalization.column,
-            tol=settings.tol,
-            multiplication=settings.normalization.value,
-        )
-    if isinstance(settings, EqualStepSettings):
-        return CombineOps(
-            tavi_data,
-            uuids,
-            columns,
-            norm=settings.normalization.column,
-            step=settings.step,
-            start=settings.start,
-            finish=settings.finish,
-            multiplication=settings.normalization.value,
-        )
-    raise TypeError(f"No combine op runs {type(settings).__name__}.")

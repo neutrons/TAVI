@@ -168,8 +168,7 @@ class Histogram:
         _, _, intensity_name, norm_name = self.columns
         tavimeta = appended.tavimeta
         tavimeta.friendly_name = f"{tavimeta.friendly_name}_hist{_norm_suffix(norm_name, self.multiplication)}"
-        normalization = Normalization(column=norm_name, value=self.multiplication)
-        tavimeta.normalization = normalization
+        tavimeta.normalization = Normalization(column=norm_name, value=self.multiplication)
         return HistogramData(
             uuid=appended.uuid,
             data=appended.data,
@@ -180,9 +179,7 @@ class Histogram:
             recipe=CombineRecipe(
                 sources=sources_in_order(self.uuids),
                 columns=list(self.columns),
-                settings=HistogramSettings(
-                    x_edges=x_edges.tolist(), y_edges=y_edges.tolist(), normalization=normalization
-                ),
+                settings=HistogramSettings(x_edges=x_edges.tolist(), y_edges=y_edges.tolist()),
             ),
             intensity_name=intensity_name,
             x_edges=x_edges,

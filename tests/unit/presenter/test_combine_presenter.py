@@ -6,8 +6,8 @@ import pytest
 
 from tavi.frontend.presenter.combine_presenter import CombinePresenter
 from tavi.frontend.view.combine_view import CombineView
-from tavi.library.data.combine_recipe import AppendSettings, EqualStepSettings, ToleranceSettings
-from tavi.library.data.combine_request import AxisGrid, HistogramGridRequest
+from tavi.library.data.combine_recipe import AppendSettings
+from tavi.library.data.combine_request import AxisGrid, EqualStepRequest, HistogramGridRequest, ToleranceRequest
 from tavi.library.data.enum.rebin_mode import RebinMode
 from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import UUID, Provenance, RawScan, ScanData, ScanMetadata, TaviMetadata
@@ -252,7 +252,7 @@ def test_combine_sends_the_equal_step_tab(presenter, model):
 
     presenter._view.combine_btn.click()
 
-    assert last_request(model).settings == EqualStepSettings(
+    assert last_request(model).settings == EqualStepRequest(
         step=0.1, start=-1, finish=3, normalization=Normalization(column="mcu")
     )
 
@@ -265,7 +265,7 @@ def test_combine_sends_the_tolerance_tab(presenter, model):
 
     presenter._view.combine_btn.click()
 
-    assert last_request(model).settings == ToleranceSettings(tol=0.005, normalization=Normalization(column="mcu"))
+    assert last_request(model).settings == ToleranceRequest(tol=0.005, normalization=Normalization(column="mcu"))
 
 
 def test_combine_sends_only_the_visible_tab(presenter, model):

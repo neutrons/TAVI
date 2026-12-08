@@ -131,14 +131,11 @@ class EqualStepRebinOps(ProcessOps):
         appended.data = ScanData(data=self._bin_equal_step(appended.data.data))
         suffix = _norm_suffix(self.norm, self.multiplication)
         appended.tavimeta.friendly_name = f"{appended.tavimeta.friendly_name}_rebin{self.step}{suffix}"
-        normalization = Normalization(column=self.norm, value=self.multiplication)
-        appended.tavimeta.normalization = normalization
+        appended.tavimeta.normalization = Normalization(column=self.norm, value=self.multiplication)
         appended.recipe = CombineRecipe(
             sources=sources_in_order(self.uuids),
             columns=list(self.columns),
-            settings=EqualStepSettings(
-                step=self.step, start=self.start, finish=self.finish, normalization=normalization
-            ),
+            settings=EqualStepSettings(step=self.step, start=self.start, finish=self.finish),
         )
         return appended
 

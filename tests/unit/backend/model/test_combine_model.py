@@ -3,8 +3,14 @@
 import pytest
 
 from tavi.backend.model.combine_model import CombineModel
-from tavi.library.data.combine_recipe import EqualStepSettings, HistogramSettings, ToleranceSettings
-from tavi.library.data.combine_request import AxisGrid, CombineRequest, HistogramGridRequest
+from tavi.library.data.combine_recipe import HistogramSettings, ToleranceSettings
+from tavi.library.data.combine_request import (
+    AxisGrid,
+    CombineRequest,
+    EqualStepRequest,
+    HistogramGridRequest,
+    ToleranceRequest,
+)
 from tavi.library.data.model_response import ResponseCode
 from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import (
@@ -61,12 +67,12 @@ def make_request(*scans: RawScan, **overrides) -> CombineRequest:
 MONITOR = Normalization(column="monitor")
 
 
-def tolerance(tol=0.1, normalization=MONITOR) -> ToleranceSettings:
-    return ToleranceSettings(tol=tol, normalization=normalization)
+def tolerance(tol=0.1, normalization=MONITOR) -> ToleranceRequest:
+    return ToleranceRequest(tol=tol, normalization=normalization)
 
 
-def equal_step(step=1.0, start=None, finish=None, normalization=MONITOR) -> EqualStepSettings:
-    return EqualStepSettings(step=step, start=start, finish=finish, normalization=normalization)
+def equal_step(step=1.0, start=None, finish=None, normalization=MONITOR) -> EqualStepRequest:
+    return EqualStepRequest(step=step, start=start, finish=finish, normalization=normalization)
 
 
 def histogram(x=None, y=None, z_axis="detector", normalization=MONITOR) -> HistogramGridRequest:
@@ -210,12 +216,12 @@ def test_histogram_records_the_edges_the_panel_grid_resolved_to(saved: list[Save
         )
     )
 
-    recipe = saved[0].processed_scan.recipe
+    result = saved[0].processed_scan
+    recipe = result.recipe
     assert recipe.source_scan_uuids == [first.uuid, second.uuid]
     assert recipe.columns == ["qh", "en", "detector", "monitor"]
-    assert recipe.settings == HistogramSettings(
-        x_edges=[0.5, 1.5, 2.5], y_edges=[-0.5, 0.5, 1.5], normalization=Normalization(column="monitor", value=100)
-    )
+    assert recipe.settings == HistogramSettings(x_edges=[0.5, 1.5, 2.5], y_edges=[-0.5, 0.5, 1.5])
+    assert result.tavimeta.normalization == Normalization(column="monitor", value=100)
 
 
 def test_tolerance_rebin_records_the_request_it_ran(saved: list[SaveProcessedScanEvent]):
@@ -225,9 +231,10 @@ def test_tolerance_rebin_records_the_request_it_ran(saved: list[SaveProcessedSca
         make_request(scan, settings=tolerance(tol=0.1, normalization=Normalization(column=" monitor ", value=10)))
     )
 
-    recipe = saved[0].processed_scan.recipe
-    assert recipe.columns == ["qh", "detector", "monitor"]
-    assert recipe.settings == ToleranceSettings(tol=0.1, normalization=Normalization(column="monitor", value=10))
+    result = saved[0].processed_scan
+    assert result.recipe.columns == ["qh", "detector", "monitor"]
+    assert result.recipe.settings == ToleranceSettings(tol=0.1)
+    assert result.tavimeta.normalization == Normalization(column="monitor", value=10)
 
 
 def test_append_returns_ok():

@@ -1,15 +1,12 @@
 """The inputs a combination was run with, recorded on its result so it can be reproduced."""
 
-import math
-from typing import Annotated, Optional, Sequence
+from typing import Annotated, Literal, Optional, Sequence
 
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator, model_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from tavi.library.data.enum.rebin_mode import RebinMode
 from tavi.library.data.enum.scan_dimension import ScanDimension
-from tavi.library.data.enum_union import check_own_tag, enum_tagged_union
 from tavi.library.data.identifier import UUID
-from tavi.library.data.normalization import Normalization
 
 #: A number that has to be usable as a bin coordinate.
 FiniteFloat = Annotated[float, Field(allow_inf_nan=False)]
@@ -17,20 +14,6 @@ FiniteFloat = Annotated[float, Field(allow_inf_nan=False)]
 PositiveFloat = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 #: A column name as typed, with surrounding whitespace dropped and blank refused.
 ColumnName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-
-
-def _weighting(normalization: Normalization) -> Normalization:
-    """A rebin's normalization: a column to weigh by and a positive, finite scale."""
-    column = normalization.column.strip()
-    if not column:
-        raise ValueError("Binning data require a normalization column, either mcu or time.")
-    if not math.isfinite(normalization.value) or normalization.value <= 0:
-        raise ValueError(f"Multiplication must be a positive, finite number, got {normalization.value!r}.")
-    return normalization.model_copy(update={"column": column})
-
-
-#: The ``Normalization`` a rebin weighs by. A raw scan's preset may be blank or zero; a rebin's may not.
-Weighting = Annotated[Normalization, AfterValidator(_weighting)]
 
 
 def check_ordered(start: Optional[float], stop: Optional[float], start_label: str, stop_label: str) -> None:
@@ -43,41 +26,39 @@ def check_ordered(start: Optional[float], stop: Optional[float], start_label: st
 
 
 class ModeSettings(BaseModel):
-    """A combination mode's settings, each class fixed to its own ``mode``."""
+    """
+    A combination mode's settings, each class tagged with its own ``mode``.
 
-    @model_validator(mode="after")
-    def _mode_is_own(self) -> "ModeSettings":
-        check_own_tag(self, "mode")
-        return self
+    Each subclass types ``mode`` as a ``Literal`` of its own member, so pydantic refuses any
+    other member and can pick the class out of a union by it.
+    """
 
 
 class AppendSettings(ModeSettings):
     """Lay the origins end to end, unweighted."""
 
-    mode: RebinMode = Field(default=RebinMode.NONE, frozen=True)
+    mode: Literal[RebinMode.NONE] = Field(default=RebinMode.NONE, frozen=True)
 
 
 class ToleranceSettings(ModeSettings):
-    """Merge the appended points that agree along the first column to within ``tol``, weighted by ``normalization``."""
+    """Merge the appended points that agree along the first column to within ``tol``."""
 
-    mode: RebinMode = Field(default=RebinMode.TOLERANCE, frozen=True)
+    mode: Literal[RebinMode.TOLERANCE] = Field(default=RebinMode.TOLERANCE, frozen=True)
     tol: PositiveFloat
-    normalization: Weighting
 
 
 class EqualStepSettings(ModeSettings):
     """
-    Bin the appended points along the first column into bins of width ``step``, weighted by ``normalization``.
+    Bin the appended points along the first column into bins of width ``step``.
 
     ``start`` and ``finish`` are the outer edges as given; ``None`` reads that edge off the
     origins' data, which raw scans never change, so rerunning lays the same grid.
     """
 
-    mode: RebinMode = Field(default=RebinMode.EQUAL_STEP, frozen=True)
+    mode: Literal[RebinMode.EQUAL_STEP] = Field(default=RebinMode.EQUAL_STEP, frozen=True)
     step: PositiveFloat
     start: Optional[FiniteFloat] = None
     finish: Optional[FiniteFloat] = None
-    normalization: Weighting
 
     @model_validator(mode="after")
     def _edges_are_ordered(self) -> "EqualStepSettings":
@@ -87,16 +68,15 @@ class EqualStepSettings(ModeSettings):
 
 class HistogramSettings(ModeSettings):
     """
-    Bin the appended points over the first two columns into a 2D map, weighted by ``normalization``.
+    Bin the appended points over the first two columns into a 2D map.
 
     The edges are the grid the map was actually laid on, however it was asked for - a bin
     count, Start/Stop/Step, one bin per measured position - so rerunning needs no rule to replay.
     """
 
-    mode: RebinMode = Field(default=RebinMode.HISTOGRAM, frozen=True)
+    mode: Literal[RebinMode.HISTOGRAM] = Field(default=RebinMode.HISTOGRAM, frozen=True)
     x_edges: list[FiniteFloat]
     y_edges: list[FiniteFloat]
-    normalization: Weighting
 
     @field_validator("x_edges", "y_edges")
     @classmethod
@@ -107,15 +87,9 @@ class HistogramSettings(ModeSettings):
         return edges
 
 
-CombineSettings = enum_tagged_union(
-    "mode",
-    {
-        RebinMode.NONE: AppendSettings,
-        RebinMode.TOLERANCE: ToleranceSettings,
-        RebinMode.EQUAL_STEP: EqualStepSettings,
-        RebinMode.HISTOGRAM: HistogramSettings,
-    },
-)
+CombineSettings = Annotated[
+    AppendSettings | ToleranceSettings | EqualStepSettings | HistogramSettings, Field(discriminator="mode")
+]
 
 
 class CombineSource(BaseModel):
@@ -139,15 +113,15 @@ class CombineRecipe(BaseModel):
     joins names in it - so a saved recipe says so outright.
 
     ``columns`` are exactly the ones the operation was given, in order - ``[x, y, ...]`` for
-    a 1D combination and ``[x, y, z, norm]`` for a histogram - so the normalization column of
-    a rebin appears both here and in its settings.
+    a 1D combination and ``[x, y, z, norm]`` for a histogram.
+
+    A rebin's normalization is not part of the recipe: the result records it in
+    ``tavimeta.normalization``, and a rerun reads it from there.
     """
 
     sources: list[CombineSource]
     columns: list[ColumnName]
     settings: CombineSettings
-    # Background subtraction is not implemented yet; until it is, this is always None.
-    background: Optional[UUID] = None
 
     @field_validator("sources")
     @classmethod
@@ -172,7 +146,11 @@ class CombineRecipe(BaseModel):
     @property
     def dimension(self) -> ScanDimension:
         """Whether the combination produces a 2D map or a 1D scan - the result's own ``dimension``."""
-        return ScanDimension.TWO_D if self.mode is RebinMode.HISTOGRAM else ScanDimension.ONE_D
+        if self.mode in (RebinMode.NONE, RebinMode.TOLERANCE, RebinMode.EQUAL_STEP):
+            return ScanDimension.ONE_D
+        if self.mode is RebinMode.HISTOGRAM:
+            return ScanDimension.TWO_D
+        raise ValueError(f"Combine mode not recognized: {self.mode=}")
 
     @property
     def is_2d(self) -> bool:

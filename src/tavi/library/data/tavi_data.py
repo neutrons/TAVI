@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from tavi.library.data.filter import ScanFilter
 from tavi.library.data.fit_entry import FitEntry, FitSummary
 from tavi.library.data.plot import Plot
-from tavi.library.data.scan import UUID, CombinedScan, HistogramData, ProcessedScan, RawScan, Scan
+from tavi.library.data.scan import UUID, HistogramData, ProcessedScan, RawScan, Scan, StoredProcessedScan
 
 
 class PurgeResult(BaseModel):
@@ -25,9 +25,9 @@ class TaviData(BaseModel):
 
     raw_scans: dict[UUID, RawScan] = Field(default_factory=dict)
     plots: dict[UUID, Plot] = Field(default_factory=dict)
-    # A histogram is a combination too, so it is stored, named and focused alongside the 1D ones;
+    # A histogram is a processed scan too, so it is stored, named and focused alongside the 1D ones;
     # each entry's ``dimension`` says which it is.
-    processed_scans: dict[UUID, CombinedScan] = Field(default_factory=dict)
+    processed_scans: dict[UUID, StoredProcessedScan] = Field(default_factory=dict)
     # A FitSummary is listed under Fits too, though it holds its own values rather than pointing at scans.
     fits: dict[UUID, FitEntry | FitSummary] = Field(default_factory=dict)
     # Saved filters only; the built-in Sample filter is never stored, so it can't be removed or saved over.
