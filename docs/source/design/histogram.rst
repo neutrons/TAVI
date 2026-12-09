@@ -100,7 +100,7 @@ All four sums come from ``numpy.histogramdd`` on the same ``(N, 2)`` sample of
    * - ``err**2``
      - :math:`\sum \sigma_i^2`
    * - ``norm``
-     - :math:`\sum n` — stored in ``tavimeta.normalization``
+     - :math:`\sum n` — stored as ``norm_sums``
    * - none
      - number of points — stored as ``counts``
 
@@ -147,8 +147,8 @@ HistogramData
 
 .. class:: HistogramData
 
-   A ``Scan`` (``BaseModel, Scan``, every field writable, like
-   ``ProcessedScan``) carrying a 2D intensity map. Every grid is shaped
+   A ``ProcessedScan`` subclass (every field writable) carrying a 2D
+   intensity map. Every grid is shaped
    ``(n_x, n_y)``, ``numpy.histogramdd``'s own order.
 
    .. list-table::
@@ -161,12 +161,20 @@ HistogramData
       * - ``uuid``, ``data``, ``metadata``, ``prov``
         - as ``Scan``
         - From the append: fresh uuid, the appended points, origins in provenance.
+      * - ``dimension``
+        - ``ScanDimension``
+        - Always ``TWO_D``, so the scan reads as a map on disk; ``ProcessedScan`` stores ``ONE_D``.
+      * - ``recipe``
+        - ``CombineRecipe``
+        - The origins, ``[x, y, z, norm]`` and ``HistogramSettings`` with the
+          edges laid, so the map can be rerun (see :doc:`process_data`).
       * - ``tavimeta.default_axis``
         - ``(str, str)``
         - The x and y column names.
       * - ``tavimeta.normalization``
-        - ``(str, np.ndarray)``
-        - The norm column and each bin's summed norm, an ``(n_x, n_y)`` array.
+        - ``Normalization``
+        - The norm column and ``multiplication``; the recipe leaves them here,
+          and a rerun reads them back from here.
       * - ``intensity_name``
         - ``str``
         - The z column the intensity was binned from.
@@ -182,11 +190,12 @@ HistogramData
       * - ``counts``
         - ``np.ndarray`` (int)
         - Number of points in each bin.
+      * - ``norm_sums``
+        - ``np.ndarray``
+        - Each bin's summed norm.
 
-   ``TaviMetadata.normalization`` is typed
-   ``Optional[Tuple[str, float] | Tuple[str, np.ndarray]]`` to admit the grid
-   (``TaviMetadata`` allows arbitrary types for it); 1D scans keep storing
-   ``(column, factor)``.
+   The summed-norm grid has its own field rather than sharing
+   ``tavimeta.normalization``, which means the same thing on every scan.
 
 Plotting
 ~~~~~~~~
@@ -198,7 +207,7 @@ along y:
 
     fig, ax = plt.subplots()
     mesh = ax.pcolormesh(hist.x_edges, hist.y_edges, hist.intensity.T, shading="flat")
-    fig.colorbar(mesh, ax=ax, label=f"{hist.intensity_name} / {hist.tavimeta.normalization[0]}")
+    fig.colorbar(mesh, ax=ax, label=f"{hist.intensity_name} / {hist.tavimeta.normalization.column}")
     ax.set_xlabel(hist.tavimeta.default_axis[0])
     ax.set_ylabel(hist.tavimeta.default_axis[1])
 
@@ -269,26 +278,27 @@ land on a bin centre — pass edges for that.
 Grids are numpy arrays
 ~~~~~~~~~~~~~~~~~~~~~~
 
-``HistogramData`` keeps every grid — and the summed-norm grid in
-``tavimeta.normalization`` — as the numpy array ``numpy.histogramdd`` produced,
-rather than converting to nested lists as ``ScanData`` stores its columns. Each
-grid's ``(n_x, n_y)`` shape travels with it and plotting needs no conversion.
-``HistogramData`` and ``TaviMetadata`` allow arbitrary types to admit them.
+``HistogramData`` keeps every grid as the numpy array ``numpy.histogramdd``
+produced, rather than converting to nested lists as ``ScanData`` stores its
+columns. Each grid's ``(n_x, n_y)`` shape travels with it and plotting needs no
+conversion.
 
-The scan still deep-copies, which every ``EventBroker`` publish does, but it no
-longer serializes to JSON: once a map is stored in a project, saving it will
-need the arrays converted on the way out and back on load.
+The grids are typed ``FloatArray`` / ``IntArray``
+(``tavi.meta.ndarray``), which stay arrays in Python and deep copies
+but serialize to nested lists in JSON, an empty bin's ``NaN`` as ``null`` and
+back, so a stored map serializes with ``TaviData`` like any other scan.
 
 Stored beside the 1D combinations, run outside ``CombineOps``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``Histogram`` is not a ``ProcessOps`` subclass, whose ``exec`` contract returns
-a ``ProcessedScan``, and ``CombineOps`` has no 2D mode. The Combine panel's
+``Histogram`` is not a ``ProcessOps`` subclass, and ``CombineOps`` has no 2D
+mode. The Combine panel's
 Histogram tab reaches it through ``CombineModel`` instead, which turns each
 axis's Start/Stop/Step into explicit bin edges (a blank Step gives one bin per
 measured position, values within ``POSITION_TOL`` counting as one, with edges
 midway between neighbours) and runs it; ``Histogram.exec()`` stores the result
-in ``TaviData.processed_scans`` — typed ``ProcessedScan | HistogramData`` — so
-a map is listed, renamed and focused like any other combination. Clicking it
+in ``TaviData.processed_scans`` — typed ``StoredProcessedScan``, ``ProcessedScan |
+HistogramData`` told apart by ``dimension`` — so
+a map is listed, renamed and focused like any other processed scan. Clicking it
 publishes ``FocusHistogramEvent`` and the plotter draws it with
 ``pcolormesh`` (see :doc:`frontend/visualization_flow`).

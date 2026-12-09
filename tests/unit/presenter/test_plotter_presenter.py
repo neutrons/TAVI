@@ -8,6 +8,7 @@ import pytest
 
 from tavi.frontend.presenter.plotter_presenter import PlotterPresenter
 from tavi.frontend.view.plotter_view import Plot1DView
+from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe, HistogramSettings
 from tavi.library.data.fit_entry import (
     FitCurve,
     FitEntry,
@@ -20,6 +21,7 @@ from tavi.library.data.fit_entry import (
     PeakField,
     PeakResult,
 )
+from tavi.library.data.normalization import Normalization
 from tavi.library.data.plot import Plot, PlotSeries
 from tavi.library.data.scan import (
     UUID,
@@ -71,6 +73,7 @@ def make_processed_scan(uuid_val="combined-001", x_col="qh", y_col="en") -> Proc
         metadata=ScanMetadata(),
         tavimeta=TaviMetadata(default_axis=(x_col, y_col), friendly_name="scan1+scan2", friendly_path=""),
         prov=Provenance(raw_file="", contributing_scans={UUID(value="scan-001"): 1}),
+        recipe=CombineRecipe(sources=[], columns=[], settings=AppendSettings()),
     )
 
 
@@ -92,7 +95,10 @@ def make_histogram(uuid_val="hist-001", name="scan1+scan2_hist_normmonitor") -> 
         data=ScanData(data={"qh": [1.0, 2.0], "en": [0.0, 1.0], "detector": [4.0, 9.0], "monitor": [1.0, 1.0]}),
         metadata=ScanMetadata(),
         tavimeta=TaviMetadata(
-            default_axis=("qh", "en"), friendly_name=name, friendly_path="", normalization=("monitor", np.ones((2, 2)))
+            default_axis=("qh", "en"),
+            friendly_name=name,
+            friendly_path="",
+            normalization=Normalization(column="monitor", value=1.0),
         ),
         prov=Provenance(raw_file="", contributing_scans={UUID(value="scan-001"): 1}),
         intensity_name="detector",
@@ -103,6 +109,12 @@ def make_histogram(uuid_val="hist-001", name="scan1+scan2_hist_normmonitor") -> 
         intensity=np.array([[4.0, np.nan], [np.nan, 9.0]]),
         error=np.array([[2.0, np.nan], [np.nan, 3.0]]),
         counts=np.array([[1, 0], [0, 1]]),
+        recipe=CombineRecipe(
+            sources=[],
+            columns=[],
+            settings=HistogramSettings(x_edges=[0.5, 1.5, 2.5], y_edges=[-0.5, 0.5, 1.5], normalization=Normalization(column="monitor")),
+        ),
+        norm_sums=np.ones((2, 2)),
     )
 
 

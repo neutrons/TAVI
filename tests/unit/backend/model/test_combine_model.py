@@ -3,9 +3,16 @@
 import pytest
 
 from tavi.backend.model.combine_model import CombineModel
-from tavi.library.data.combine_request import CombineRequest
-from tavi.library.data.enum.rebin_mode import RebinMode
+from tavi.library.data.combine_recipe import HistogramSettings, ToleranceSettings
+from tavi.library.data.combine_request import (
+    AxisGrid,
+    CombineRequest,
+    EqualStepRequest,
+    HistogramGridRequest,
+    ToleranceRequest,
+)
 from tavi.library.data.model_response import ResponseCode
+from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import (
     UUID,
     HistogramData,
@@ -19,7 +26,7 @@ from tavi.library.data.scan import (
 from tavi.library.data.tavi_data import TaviData
 from tavi.meta.event.event_broker import EventBroker
 from tavi.meta.event.type.exception_event import ReportErrorEvent
-from tavi.meta.event.type.presenter_event import SaveProcessedScanEvent
+from tavi.meta.event.type.presenter_event import FocusEvent, SaveProcessedScanEvent
 
 
 def make_raw_scan(uuid_val="scan-001", name="scan0001", x_vals=None, y_vals=None, monitor=None) -> RawScan:
@@ -35,7 +42,7 @@ def make_raw_scan(uuid_val="scan-001", name="scan0001", x_vals=None, y_vals=None
         metadata=ScanMetadata(),
         tavimeta=TaviMetadata(
             default_axis=("qh", "detector"),
-            normalization=("monitor", 1.0),
+            normalization=Normalization(column="monitor", value=1.0),
             friendly_name=name,
             friendly_path="/exp",
         ),
@@ -57,10 +64,32 @@ def make_request(*scans: RawScan, **overrides) -> CombineRequest:
     return CombineRequest(**defaults)
 
 
+MONITOR = Normalization(column="monitor")
+
+
+def tolerance(tol=0.1, normalization=MONITOR) -> ToleranceRequest:
+    return ToleranceRequest(tol=tol, normalization=normalization)
+
+
+def equal_step(step=1.0, start=None, finish=None, normalization=MONITOR) -> EqualStepRequest:
+    return EqualStepRequest(step=step, start=start, finish=finish, normalization=normalization)
+
+
+def histogram(x=None, y=None, z_axis="detector", normalization=MONITOR) -> HistogramGridRequest:
+    return HistogramGridRequest(z_axis=z_axis, normalization=normalization, x=x or AxisGrid(), y=y or AxisGrid())
+
+
 @pytest.fixture
 def saved():
     received = []
     EventBroker().register(SaveProcessedScanEvent, received.append)
+    return received
+
+
+@pytest.fixture
+def focused() -> list[FocusEvent]:
+    received = []
+    EventBroker().register(FocusEvent, received.append)
     return received
 
 
@@ -95,9 +124,9 @@ def make_map_scan(uuid_val, qh, en) -> RawScan:
     )
 
 
-def edges_of(*scans, column="qh", start="", stop="", step=""):
+def edges_of(*scans, column="qh", start=None, stop=None, step=None):
     return CombineModel(make_tavi_data(*scans))._histogram_edges(
-        [scan.uuid for scan in scans], column, "X", start, stop, step
+        [scan.uuid for scan in scans], column, "X", AxisGrid(start=start, stop=stop, step=step)
     )
 
 
@@ -128,14 +157,14 @@ def test_blank_step_with_one_position_gives_a_unit_wide_bin():
 def test_blank_step_takes_typed_start_and_stop_as_outer_edges():
     scan = make_map_scan("scan-001", [1.0, 2.0, 3.0], [0.0, 0.0, 0.0])
 
-    assert edges_of(scan, start="0.8", stop="2.2") == pytest.approx([0.8, 1.5, 2.2])
+    assert edges_of(scan, start=0.8, stop=2.2) == pytest.approx([0.8, 1.5, 2.2])
 
 
 def test_blank_step_reports_a_range_holding_no_values():
     scan = make_map_scan("scan-001", [1.0, 2.0], [0.0, 0.0])
 
     with pytest.raises(ValueError, match="hold none"):
-        edges_of(scan, start="1.2", stop="1.8")
+        edges_of(scan, start=1.2, stop=1.8)
 
 
 def test_blank_step_on_one_axis_keeps_the_typed_step_on_the_other(saved: list[SaveProcessedScanEvent]):
@@ -144,17 +173,7 @@ def test_blank_step_on_one_axis_keeps_the_typed_step_on_the_other(saved: list[Sa
     tavi_data = make_tavi_data(first, second)
 
     CombineModel(tavi_data).combine(
-        make_request(
-            first,
-            second,
-            x_axis="qh",
-            y_axis="en",
-            z_axis="detector",
-            normalization="monitor",
-            rebin_mode=RebinMode.HISTOGRAM,
-            x_step="",
-            y_step="1",
-        )
+        make_request(first, second, x_axis="qh", y_axis="en", settings=histogram(y=AxisGrid(step=1.0)))
     )
 
     stored = saved[0].processed_scan
@@ -169,15 +188,7 @@ def test_histogram_registers_the_map_in_processed_scans(saved: list[SaveProcesse
 
     response = CombineModel(tavi_data).combine(
         make_request(
-            first,
-            second,
-            x_axis="qh",
-            y_axis="en",
-            z_axis="detector",
-            normalization="monitor",
-            rebin_mode=RebinMode.HISTOGRAM,
-            x_step="1",
-            y_step="1",
+            first, second, x_axis="qh", y_axis="en", settings=histogram(x=AxisGrid(step=1.0), y=AxisGrid(step=1.0))
         )
     )
 
@@ -186,6 +197,44 @@ def test_histogram_registers_the_map_in_processed_scans(saved: list[SaveProcesse
     assert isinstance(stored, HistogramData)
     assert stored.intensity.shape == (2, 2)
     assert [e.processed_scan.uuid for e in saved] == [stored.uuid]
+
+
+def test_histogram_records_the_edges_the_panel_grid_resolved_to(saved: list[SaveProcessedScanEvent]):
+    """Blank Start/Stop are read off the data; the recipe keeps the edges that produced, not the blanks."""
+    first = make_map_scan("scan-001", [1.0, 1.0], [0.0, 1.0])
+    second = make_map_scan("scan-002", [2.0, 2.0], [0.0, 1.0])
+
+    CombineModel(make_tavi_data(first, second)).combine(
+        make_request(
+            first,
+            second,
+            x_axis="qh",
+            y_axis="en",
+            settings=histogram(
+                x=AxisGrid(step=1.0), y=AxisGrid(step=1.0), normalization=Normalization(column="monitor", value=100)
+            ),
+        )
+    )
+
+    result = saved[0].processed_scan
+    recipe = result.recipe
+    assert recipe.source_scan_uuids == [first.uuid, second.uuid]
+    assert recipe.columns == ["qh", "en", "detector", "monitor"]
+    assert recipe.settings == HistogramSettings(x_edges=[0.5, 1.5, 2.5], y_edges=[-0.5, 0.5, 1.5])
+    assert result.tavimeta.normalization == Normalization(column="monitor", value=100)
+
+
+def test_tolerance_rebin_records_the_request_it_ran(saved: list[SaveProcessedScanEvent]):
+    scan = make_raw_scan()
+
+    CombineModel(make_tavi_data(scan)).combine(
+        make_request(scan, settings=tolerance(tol=0.1, normalization=Normalization(column=" monitor ", value=10)))
+    )
+
+    result = saved[0].processed_scan
+    assert result.recipe.columns == ["qh", "detector", "monitor"]
+    assert result.recipe.settings == ToleranceSettings(tol=0.1)
+    assert result.tavimeta.normalization == Normalization(column="monitor", value=10)
 
 
 def test_append_returns_ok():
@@ -255,9 +304,7 @@ def test_tolerance_rebin_merges_points_within_the_tolerance(saved: list[SaveProc
     second = make_raw_scan(uuid_val="b", x_vals=[1.0, 2.0], y_vals=[10.0, 20.0])
     tavi_data = make_tavi_data(first, second)
 
-    response = CombineModel(tavi_data).combine(
-        make_request(first, second, normalization="monitor", rebin_mode=RebinMode.TOLERANCE, tolerance="0.1")
-    )
+    response = CombineModel(tavi_data).combine(make_request(first, second, settings=tolerance(tol=0.1)))
 
     combined = saved[0].processed_scan
     assert response.code is ResponseCode.OK
@@ -268,53 +315,17 @@ def test_tolerance_rebin_adds_the_normalization_column_to_the_carried_ones(saved
     scan = make_raw_scan()
     tavi_data = make_tavi_data(scan)
 
-    CombineModel(tavi_data).combine(
-        make_request(scan, normalization="monitor", rebin_mode=RebinMode.TOLERANCE, tolerance="0.1")
-    )
+    CombineModel(tavi_data).combine(make_request(scan, settings=tolerance(tol=0.1)))
 
     combined = saved[0].processed_scan
     assert "monitor" in combined.data.data
-
-
-def test_tolerance_rebin_ignores_a_step_left_in_the_other_tab():
-    """The visible tab is the whole request; CombineOps refuses a tolerance and a step together."""
-    scan = make_raw_scan()
-    tavi_data = make_tavi_data(scan)
-
-    response = CombineModel(tavi_data).combine(
-        make_request(
-            scan,
-            normalization="monitor",
-            rebin_mode=RebinMode.TOLERANCE,
-            tolerance="0.1",
-            step="0.02",
-            start="0",
-            finish="2",
-        )
-    )
-
-    assert response.code is ResponseCode.OK
-
-
-# ---------------------------------------------------------------------------
-# equal-step rebin
-# ---------------------------------------------------------------------------
 
 
 def test_equal_step_rebin_bins_onto_the_requested_grid(saved: list[SaveProcessedScanEvent]):
     scan = make_raw_scan(x_vals=[0.1, 0.2, 1.1], y_vals=[10.0, 20.0, 30.0])
     tavi_data = make_tavi_data(scan)
 
-    response = CombineModel(tavi_data).combine(
-        make_request(
-            scan,
-            normalization="monitor",
-            rebin_mode=RebinMode.EQUAL_STEP,
-            step="1",
-            start="0",
-            finish="2",
-        )
-    )
+    response = CombineModel(tavi_data).combine(make_request(scan, settings=equal_step(step=1.0, start=0.0, finish=2.0)))
 
     combined = saved[0].processed_scan
     assert response.code is ResponseCode.OK
@@ -325,47 +336,22 @@ def test_equal_step_rebin_reads_the_grid_off_the_data_when_the_edges_are_blank(s
     scan = make_raw_scan(x_vals=[0.1, 0.2, 1.1], y_vals=[10.0, 20.0, 30.0])
     tavi_data = make_tavi_data(scan)
 
-    response = CombineModel(tavi_data).combine(
-        make_request(scan, normalization="monitor", rebin_mode=RebinMode.EQUAL_STEP, step="1")
-    )
+    response = CombineModel(tavi_data).combine(make_request(scan, settings=equal_step(step=1.0)))
 
     assert response.code is ResponseCode.OK
     assert saved
-
-
-def test_equal_step_rebin_ignores_a_tolerance_left_in_the_other_tab():
-    scan = make_raw_scan()
-    tavi_data = make_tavi_data(scan)
-
-    response = CombineModel(tavi_data).combine(
-        make_request(
-            scan,
-            normalization="monitor",
-            rebin_mode=RebinMode.EQUAL_STEP,
-            step="1",
-            tolerance="0.1",
-        )
-    )
-
-    assert response.code is ResponseCode.OK
 
 
 def test_multiplication_scales_the_normalized_counts(saved: list[SaveProcessedScanEvent]):
     scan = make_raw_scan(x_vals=[1.0], y_vals=[10.0], monitor=[2.0])
     tavi_data = make_tavi_data(scan)
     plain = CombineModel(tavi_data)
-    plain.combine(make_request(scan, normalization="monitor", rebin_mode=RebinMode.TOLERANCE, tolerance="0.1"))
+    plain.combine(make_request(scan, settings=tolerance(tol=0.1)))
     unscaled = saved[0].processed_scan.data.data["detector"][0]
 
     scaled_data = make_tavi_data(scan)
     CombineModel(scaled_data).combine(
-        make_request(
-            scan,
-            normalization="monitor",
-            multiplication="10",
-            rebin_mode=RebinMode.TOLERANCE,
-            tolerance="0.1",
-        )
+        make_request(scan, settings=tolerance(tol=0.1, normalization=Normalization(column="monitor", value=10)))
     )
 
     scaled = saved[1].processed_scan.data.data["detector"][0]
@@ -375,46 +361,6 @@ def test_multiplication_scales_the_normalized_counts(saved: list[SaveProcessedSc
 # ---------------------------------------------------------------------------
 # failures
 # ---------------------------------------------------------------------------
-
-
-def test_missing_axis_is_reported():
-    scan = make_raw_scan()
-
-    response = CombineModel(make_tavi_data(scan)).combine(make_request(scan, y_axis=""))
-
-    assert response.code is ResponseCode.ERROR
-    assert "x-axis and a y-axis" in response.message
-
-
-def test_unparsable_tolerance_names_the_field():
-    scan = make_raw_scan()
-
-    response = CombineModel(make_tavi_data(scan)).combine(
-        make_request(scan, normalization="monitor", rebin_mode=RebinMode.TOLERANCE, tolerance="abc")
-    )
-
-    assert response.code is ResponseCode.ERROR
-    assert response.message == "Tolerance 'abc' is not numeric."
-
-
-def test_blank_step_is_reported_as_required():
-    scan = make_raw_scan()
-
-    response = CombineModel(make_tavi_data(scan)).combine(
-        make_request(scan, normalization="monitor", rebin_mode=RebinMode.EQUAL_STEP, step="")
-    )
-
-    assert response.code is ResponseCode.ERROR
-    assert response.message == "Step is required for this rebin."
-
-
-def test_unparsable_multiplication_names_the_field():
-    scan = make_raw_scan()
-
-    response = CombineModel(make_tavi_data(scan)).combine(make_request(scan, multiplication="x2"))
-
-    assert response.code is ResponseCode.ERROR
-    assert response.message == "Multiplication 'x2' is not numeric."
 
 
 def test_column_no_origin_carries_is_reported():
@@ -428,27 +374,10 @@ def test_column_no_origin_carries_is_reported():
     assert not response.message.startswith("'")
 
 
-def test_normalization_without_a_rebin_is_reported():
-    """CombineOps refuses a weighting an append has no way to apply, rather than dropping it."""
-    scan = make_raw_scan()
-
-    response = CombineModel(make_tavi_data(scan)).combine(make_request(scan, normalization="monitor"))
-
-    assert response.code is ResponseCode.ERROR
-    assert "needs a rebin" in response.message
-
-
-def test_combining_nothing_is_reported():
-    response = CombineModel(TaviData()).combine(CombineRequest(source_scan_uuids=[], x_axis="qh", y_axis="detector"))
-
-    assert response.code is ResponseCode.ERROR
-    assert "at least one scan" in response.message
-
-
 def test_a_failure_publishes_report_error(errors):
     scan = make_raw_scan()
 
-    CombineModel(make_tavi_data(scan)).combine(make_request(scan, y_axis=""))
+    CombineModel(make_tavi_data(scan)).combine(make_request(scan, y_axis="made_up"))
 
     assert len(errors) == 1
 
@@ -460,6 +389,35 @@ def test_a_failure_registers_nothing():
     CombineModel(tavi_data).combine(make_request(scan, y_axis="made_up"))
 
     assert tavi_data.processed_scans == {}
+
+
+def test_append_focuses_the_new_scan(saved: list[SaveProcessedScanEvent], focused: list[FocusEvent]):
+    scan = make_raw_scan()
+
+    CombineModel(make_tavi_data(scan)).combine(make_request(scan))
+
+    assert [e.ids for e in focused] == [[saved[0].processed_scan.uuid]]
+
+
+def test_histogram_focuses_the_new_map(saved: list[SaveProcessedScanEvent], focused: list[FocusEvent]):
+    first = make_map_scan("scan-001", [1.0, 1.0], [0.0, 1.0])
+    second = make_map_scan("scan-002", [2.0, 2.0], [0.0, 1.0])
+
+    CombineModel(make_tavi_data(first, second)).combine(
+        make_request(
+            first, second, x_axis="qh", y_axis="en", settings=histogram(x=AxisGrid(step=1.0), y=AxisGrid(step=1.0))
+        )
+    )
+
+    assert [e.ids for e in focused] == [[saved[0].processed_scan.uuid]]
+
+
+def test_a_failure_focuses_nothing(focused: list[FocusEvent]):
+    scan = make_raw_scan()
+
+    CombineModel(make_tavi_data(scan)).combine(make_request(scan, y_axis="made_up"))
+
+    assert focused == []
 
 
 def test_a_failure_publishes_no_add_processed_scan(saved: list[SaveProcessedScanEvent]):

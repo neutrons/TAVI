@@ -6,6 +6,8 @@ from typing import Any, Optional, Sequence
 import numpy as np
 
 from tavi.library.data.algorithms.append_ops import AppendOp
+from tavi.library.data.combine_recipe import CombineRecipe, HistogramSettings, sources_in_order
+from tavi.library.data.normalization import Normalization
 from tavi.library.data.process_op import _norm_suffix
 from tavi.library.data.scan import UUID, HistogramData, ProcessedScan, RawScan
 from tavi.library.data.tavi_data import TaviData
@@ -105,7 +107,8 @@ class Histogram:
 
         The result keeps what the append built - a fresh uuid, the appended points as ``data``,
         every origin in ``prov.contributing_scans`` and ``(x, y)`` as ``tavimeta.default_axis`` -
-        and records the norm column with each bin's summed norm in ``tavimeta.normalization``. It is
+        and records the norm column and scale in ``tavimeta.normalization``, each bin's summed norm in
+        ``norm_sums`` and the binning, with the edges it laid, in ``recipe``. It is
         returned as well as stored, so a caller need not look it back up.
         """
         self.validate()
@@ -165,14 +168,19 @@ class Histogram:
         _, _, intensity_name, norm_name = self.columns
         tavimeta = appended.tavimeta
         tavimeta.friendly_name = f"{tavimeta.friendly_name}_hist{_norm_suffix(norm_name, self.multiplication)}"
-        # every grid kept as the array histogramdd produced, so its (n_x, n_y) shape travels with it.
-        tavimeta.normalization = (norm_name, sum_norm)
+        tavimeta.normalization = Normalization(column=norm_name, value=self.multiplication)
         return HistogramData(
             uuid=appended.uuid,
             data=appended.data,
             metadata=appended.metadata,
             tavimeta=tavimeta,
             prov=appended.prov,
+            # the edges histogramdd laid, so a rerun lands on this grid however bins and range were given.
+            recipe=CombineRecipe(
+                sources=sources_in_order(self.uuids),
+                columns=list(self.columns),
+                settings=HistogramSettings(x_edges=x_edges.tolist(), y_edges=y_edges.tolist()),
+            ),
             intensity_name=intensity_name,
             x_edges=x_edges,
             y_edges=y_edges,
@@ -181,6 +189,7 @@ class Histogram:
             intensity=intensity,
             error=error,
             counts=counts.astype(int),
+            norm_sums=sum_norm,
         )
 
 

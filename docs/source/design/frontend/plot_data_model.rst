@@ -218,7 +218,7 @@ Focusing one ``RawScan`` produces a ``Plot`` with exactly one ``PlotSeries``:
         metadata=ScanMetadata(),
         tavimeta=TaviMetadata(
             default_axis=("qh", "detector"),
-            normalization=("monitor", 1.0),
+            normalization=Normalization(column="monitor", value=1.0),
             friendly_name="scan 1",
             friendly_path="/exp1/scan0001.dat",
         ),
@@ -228,7 +228,7 @@ Focusing one ``RawScan`` produces a ``Plot`` with exactly one ``PlotSeries``:
     series = PlotSeries(
         source_scan_uuid=scan.uuid,
         scan_name=scan.tavimeta.friendly_name,
-        normalized_by=scan.tavimeta.normalization[0],
+        normalized_by=scan.tavimeta.normalization.column,
         x_name="qh",
         y_name="detector",
         error_name="error",

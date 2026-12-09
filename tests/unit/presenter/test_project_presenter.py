@@ -7,6 +7,7 @@ from qtpy.QtWidgets import QMenu
 
 from tavi.backend.model.tavi_project_model import TaviProjectModel
 from tavi.frontend.presenter.project_presenter import ProjectPresenter
+from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe
 from tavi.library.data.fit_entry import FitEntry, FitMember, ParamField, PeakField
 from tavi.library.data.plot import Plot, PlotSeries
 from tavi.library.data.scan import UUID, ProcessedScan, Provenance, RawScan, ScanData, ScanMetadata, TaviMetadata
@@ -16,10 +17,10 @@ from tavi.meta.event.type.model_event import (
     AddPlotEvent,
     AddProcessedScanEvent,
     AddRawScanEvent,
+    ClearRawScansEvent,
     RemoveFitEvent,
     RemovePlotEvent,
     RemoveProcessedScanEvent,
-    ClearRawScansEvent,
     RemoveRawScanEvent,
     SyncItemNameEvent,
 )
@@ -43,6 +44,7 @@ def make_processed_scan(uuid_val):
         metadata=ScanMetadata(),
         tavimeta=TaviMetadata(default_axis=("qh", "en"), friendly_name=uuid_val, friendly_path=""),
         prov=Provenance(raw_file="", contributing_scans={UUID(value="scan-001"): 1, UUID(value="scan-002"): 1}),
+        recipe=CombineRecipe(sources=[], columns=[], settings=AppendSettings()),
     )
 
 
@@ -101,7 +103,6 @@ def make_scan(uuid_val="scan-001", name="scan0001", columns=None) -> RawScan:
         tavimeta=TaviMetadata(default_axis=("qh", "detector"), friendly_name=name, friendly_path="/exp"),
         prov=Provenance(raw_file=f"{name}.dat", contributing_scans={UUID(value=uuid_val): 1}),
     )
-
 
 
 # ---------------------------------------------------------------------------
@@ -493,7 +494,9 @@ def test_removing_a_mixed_multi_selection_does_not_refocus_purged_items(qtbot, m
 
     cleared = []
     EventBroker().register(ClearFocusEvent, cleared.append)
-    monkeypatch.setattr(QMenu, "exec", lambda self, *a, **k: next(a for a in self.actions() if a.text() == "Remove Item"))
+    monkeypatch.setattr(
+        QMenu, "exec", lambda self, *a, **k: next(a for a in self.actions() if a.text() == "Remove Item")
+    )
     monkeypatch.setattr(tree.treeView, "indexAt", lambda _pos: tree.uuid_map[selected[0]].index())
     tree.show_context_menu(QPoint(0, 0))
 

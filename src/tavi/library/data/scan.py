@@ -1,33 +1,18 @@
 """Scan object."""
 
-from typing import Any, Dict, List, Optional, Tuple
-from uuid import uuid4
+from typing import Annotated, Any, Dict, List, Literal, Optional, Tuple
 
-import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field, model_validator
 from pydantic.dataclasses import dataclass
-from pydantic.fields import FieldInfo
 
+from tavi.library.data.combine_recipe import CombineRecipe
+from tavi.library.data.enum.scan_dimension import ScanDimension
+from tavi.library.data.identifier import UUID, UUIDFactory, new_uuid
+from tavi.library.data.normalization import Normalization
+from tavi.meta.ndarray import FloatArray, IntArray
 
-@dataclass
-class UUID:
-    """uuid class."""
-
-    value: str
-
-    def __hash__(self) -> int:
-        """Generate hash."""
-        return hash(self.value)
-
-
-def new_uuid() -> UUID:
-    """Mint a fresh, unique UUID - the one place TAVI generates them, so the scheme can be swapped here alone."""
-    return UUID(value=str(uuid4()))
-
-
-def UUIDFactory() -> FieldInfo:
-    """Return a Pydantic Field that generates a fresh UUID on instantiation."""
-    return Field(default_factory=new_uuid)
+# re-exported: UUID lived here before it moved out so that CombineRecipe could use it.
+__all__ = ["UUID", "UUIDFactory", "new_uuid"]
 
 
 class ScanData(BaseModel):
@@ -98,23 +83,21 @@ def metadata_label(metadata: ScanMetadata, key: str) -> str:
     return key if value is None else str(value)
 
 
-# arbitrary types for the numpy grid a HistogramData keeps as its normalization.
-@dataclass(config=ConfigDict(arbitrary_types_allowed=True))
+@dataclass
 class TaviMetadata:
     """
     Tavi specific meta data.
 
     Args:
         default_axis:Tuple[str, str]
-        normalization: (column_name, weight) for a scan normalized by one factor, or
-            (column_name, grid) for a ``HistogramData``, the grid an ``(n_x, n_y)`` array of each bin's summed norm.
+        normalization: what the intensity is counted against, ``None`` for an unweighted append.
 
     """
 
     default_axis: Tuple[str, str]
     friendly_name: str
     friendly_path: str
-    normalization: Optional[Tuple[str, float] | Tuple[str, np.ndarray]] = None
+    normalization: Optional[Normalization] = None
 
 
 @dataclass
@@ -174,34 +157,52 @@ class RawScan(BaseModel, Scan):
 
 class ProcessedScan(BaseModel, Scan):
     """
-    Processed scan class. Same as Scan, all fields read/write-able.
+    A scan derived from raw scans: appended or rebinned origins. Same as Scan, all fields read/write-able.
 
-    Support combined scans, rebined scans. Same as Scan class, multi-column data.
+    ``recipe`` records what produced it, so it can be rerun from the origins.
+    ``dimension`` is stored so a saved project says which kind of processed scan each entry
+    is, rather than leaving a loader to infer it from the fields; a plain ``ProcessedScan`` is
+    always ``ScanDimension.ONE_D``.
     """
 
-    pass
+    dimension: Literal[ScanDimension.ONE_D] = Field(default=ScanDimension.ONE_D, frozen=True)
+    recipe: CombineRecipe
+
+    @model_validator(mode="after")
+    def _recipe_matches_dimension(self) -> "ProcessedScan":
+        if self.recipe.dimension is not self.dimension:
+            raise ValueError(
+                f"A {self.dimension} processed scan cannot carry a {self.recipe.dimension} ({self.recipe.mode}) recipe."
+            )
+        return self
 
 
-class HistogramData(BaseModel, Scan):
+class HistogramData(ProcessedScan):
     """
-    A scan binned onto a regular 2D intensity map, every grid shaped ``(n_x, n_y)``. All fields read/write-able.
+    A processed scan binned onto a regular 2D intensity map, every grid shaped ``(n_x, n_y)``.
 
-    Carries the ``Scan`` fields like any derived scan, plus the map: bin edges and centres per
-    axis and the per-bin ``intensity``, ``error`` and point ``counts``, with ``NaN`` intensity
-    and error where no point fell. Each bin's summed norm is ``tavimeta.normalization``, as
-    ``(norm column, (n_x, n_y) array)``. Every grid is the numpy array ``numpy.histogramdd``
-    produced, so its shape travels with it; the scan deep-copies but does not serialize to JSON.
-    The x and y column names live in ``tavimeta.default_axis``, where every scan keeps its
-    axes; ``intensity_name`` names the column the intensity was binned from.
+    Carries the ``ProcessedScan`` fields, plus the map: bin edges and centres per axis and the
+    per-bin ``intensity``, ``error``, point ``counts`` and summed ``norm_sums``, with ``NaN``
+    intensity and error where no point fell. Every grid is the numpy array
+    ``numpy.histogramdd`` produced, so its shape travels with it, and serializes to JSON as
+    nested lists. The x and y column names live in ``tavimeta.default_axis``, where every scan
+    keeps its axes; ``intensity_name`` names the column the intensity was binned from.
+    ``dimension`` is always ``ScanDimension.TWO_D``.
     """
 
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
+    # narrows the parent's tag to this class's own, which is what tells the two apart when a project is loaded.
+    dimension: Literal[ScanDimension.TWO_D] = Field(default=ScanDimension.TWO_D, frozen=True)  # type: ignore[assignment]
     intensity_name: str
-    x_edges: np.ndarray
-    y_edges: np.ndarray
-    x_centers: np.ndarray
-    y_centers: np.ndarray
-    intensity: np.ndarray
-    error: np.ndarray
-    counts: np.ndarray
+    x_edges: FloatArray
+    y_edges: FloatArray
+    x_centers: FloatArray
+    y_centers: FloatArray
+    intensity: FloatArray
+    error: FloatArray
+    counts: IntArray
+    norm_sums: FloatArray
+
+
+#: A stored processed scan read back as the class its ``dimension`` names, so a saved histogram
+#: does not load as a plain ``ProcessedScan`` and lose its map.
+StoredProcessedScan = Annotated[ProcessedScan | HistogramData, Field(discriminator="dimension")]

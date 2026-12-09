@@ -1,6 +1,8 @@
 import unittest
 
 from tavi.backend.model.plot_model import PlotModel
+from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe
+from tavi.library.data.normalization import Normalization
 from tavi.library.data.plot import Plot, PlotFields, PlotSeries
 from tavi.library.data.scan import UUID, ProcessedScan, Provenance, RawScan, ScanData, ScanMetadata, TaviMetadata
 from tavi.meta.event.event_broker import EventBroker
@@ -36,7 +38,14 @@ def make_plot_fields(**overrides) -> PlotFields:
     return PlotFields(**defaults)
 
 
-def make_raw_scan(x_col="qh", x_vals=None, y_col="en", y_vals=None, norm=("monitor", 1.0), uuid_val="scan-001") -> RawScan:
+def make_raw_scan(
+    x_col="qh",
+    x_vals=None,
+    y_col="en",
+    y_vals=None,
+    norm=Normalization(column="monitor", value=1.0),
+    uuid_val="scan-001",
+) -> RawScan:
     if x_vals is None:
         x_vals = [1.0, 2.0, 3.0]
     if y_vals is None:
@@ -133,7 +142,7 @@ class TestPlotModel(unittest.TestCase):
         received: list[FocusPlotEvent] = []
         self.broker.register(FocusPlotEvent, received.append)
 
-        scan = make_raw_scan(norm=("detector", 1.0))
+        scan = make_raw_scan(norm=Normalization(column="detector", value=1.0))
         self.raw_scans[scan.uuid] = scan
         self.broker.publish(FocusRawScanEvent(scans=[scan]))
 
@@ -256,8 +265,12 @@ class TestPlotModel(unittest.TestCase):
         self.raw_scans[scan1.uuid] = scan1
         self.raw_scans[scan2.uuid] = scan2
         fused = self.model._preview_plot_for_scan(scan1).model_copy(
-            update={"series": [self.model._preview_plot_for_scan(scan1).series[0],
-                                self.model._preview_plot_for_scan(scan2).series[0]]}
+            update={
+                "series": [
+                    self.model._preview_plot_for_scan(scan1).series[0],
+                    self.model._preview_plot_for_scan(scan2).series[0],
+                ]
+            }
         )
         self.model._last_plots = [fused]
 
@@ -329,7 +342,9 @@ class TestPlotModel(unittest.TestCase):
         self.raw_scans[saved_scan2.uuid] = saved_scan2
         saved_plot = Plot(series=[make_series(saved_scan1), make_series(saved_scan2)])
         self.broker.publish(ClearFocusEvent())
-        self.broker.publish(FocusPlotEvent(plots=[saved_plot], scans={saved_scan1.uuid: saved_scan1, saved_scan2.uuid: saved_scan2}))
+        self.broker.publish(
+            FocusPlotEvent(plots=[saved_plot], scans={saved_scan1.uuid: saved_scan1, saved_scan2.uuid: saved_scan2})
+        )
 
         received: list[SyncPlotEvent] = []
         self.broker.register(SyncPlotEvent, received.append)
@@ -414,7 +429,7 @@ class TestPlotModel(unittest.TestCase):
         received: list[FocusPlotEvent] = []
         self.broker.register(FocusPlotEvent, received.append)
 
-        scan = make_raw_scan(norm=("monitor", 2.5))
+        scan = make_raw_scan(norm=Normalization(column="monitor", value=2.5))
         self.raw_scans[scan.uuid] = scan
         self.broker.publish(FocusRawScanEvent(scans=[scan]))
 
@@ -462,7 +477,9 @@ class TestPlotModel(unittest.TestCase):
         self._stage_all()
 
         response = self.model.update_fields(
-            make_plot_fields(x_axis="qh", y_axis="en", preset_type="normalize", preset_channel="nonexistent", preset_value="1")
+            make_plot_fields(
+                x_axis="qh", y_axis="en", preset_type="normalize", preset_channel="nonexistent", preset_value="1"
+            )
         )
 
         assert response.code.name == "OK"
@@ -479,7 +496,9 @@ class TestPlotModel(unittest.TestCase):
         self._stage_all()
 
         response = self.model.update_fields(
-            make_plot_fields(x_axis="qh", y_axis="en", preset_type="normalize", preset_channel="qh", preset_value="not_a_number")
+            make_plot_fields(
+                x_axis="qh", y_axis="en", preset_type="normalize", preset_channel="qh", preset_value="not_a_number"
+            )
         )
 
         assert response.code.name == "OK"
@@ -659,7 +678,7 @@ class TestPlotModel(unittest.TestCase):
         assert received[0].plot.uuid != received[1].plot.uuid
 
     def test_update_fields_none_preset_type_clears_normalization(self):
-        scan = make_raw_scan(x_col="qh", y_col="en", norm=("monitor", 1.0))
+        scan = make_raw_scan(x_col="qh", y_col="en", norm=Normalization(column="monitor", value=1.0))
         self.raw_scans[scan.uuid] = scan
         self.model._handle_scan_focus_event(FocusRawScanEvent(scans=[scan]))
 
@@ -1047,6 +1066,7 @@ def make_processed_scan(uuid_val="combined-001", origins=("scan-001", "scan-002"
         metadata=ScanMetadata(),
         tavimeta=TaviMetadata(default_axis=("qh", "en"), friendly_name="scan1+scan2", friendly_path=""),
         prov=Provenance(raw_file="", contributing_scans={UUID(value=origin): 1 for origin in origins}),
+        recipe=CombineRecipe(sources=[], columns=[], settings=AppendSettings()),
     )
 
 

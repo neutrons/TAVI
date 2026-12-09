@@ -8,6 +8,7 @@ import pytest
 from tavi.library.data.algorithms.append_ops import AppendOp
 from tavi.library.data.algorithms.bin_by_tol import ToleranceRebinOps
 from tavi.library.data.algorithms.equal_step_bin import EqualStepRebinOps
+from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import UUID, ProcessedScan, Provenance, RawScan, ScanData, ScanMetadata, TaviMetadata
 from tavi.library.data.tavi_data import TaviData
 
@@ -24,7 +25,10 @@ def make_raw_scan(
         data=ScanData(data=data if data is not None else {"qh": [1.0, 2.0], "en": [3.0, 4.0], "monitor": [5.0, 6.0]}),
         metadata=ScanMetadata(),
         tavimeta=TaviMetadata(
-            default_axis=default_axis, friendly_name=name, friendly_path="/IPTS-1", normalization=("monitor", 1.0)
+            default_axis=default_axis,
+            friendly_name=name,
+            friendly_path="/IPTS-1",
+            normalization=Normalization(column="monitor", value=1.0),
         ),
         prov=Provenance(raw_file=f"{name}.dat", contributing_scans={UUID(value=uuid_val): 1}),
     )
@@ -374,7 +378,7 @@ def test_rebin_records_the_normalization_it_applied():
 
     rebinned = make_equal_step_rebin(scan, multiplication=10000).exec()
 
-    assert rebinned.tavimeta.normalization == ("monitor", 10000)
+    assert rebinned.tavimeta.normalization == Normalization(column="monitor", value=10000)
     assert rebinned.tavimeta.friendly_name.endswith("_rebin1.0_normmonitorx10000")
 
 
@@ -706,7 +710,7 @@ def test_tolerance_rebin_names_the_result_after_its_origins_the_tolerance_and_th
     merged = make_tolerance_rebin(scan, tol=0.01, multiplication=10000).exec()
 
     assert merged.tavimeta.friendly_name == f"{scan.tavimeta.friendly_name}_tol0.01_normmonitorx10000"
-    assert merged.tavimeta.normalization == ("monitor", 10000)
+    assert merged.tavimeta.normalization == Normalization(column="monitor", value=10000)
 
 
 def test_tolerance_rebin_result_has_no_file_of_its_own():

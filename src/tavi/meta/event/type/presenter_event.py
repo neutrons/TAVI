@@ -162,7 +162,7 @@ class SaveProcessedScanEvent(Event):
     so it is listed under Processed Scans
     """
 
-    processed_scan: ProcessedScan | HistogramData
+    processed_scan: ProcessedScan
 
 
 class FocusPlotEvent(Event):

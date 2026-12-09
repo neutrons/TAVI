@@ -338,10 +338,11 @@ class TaviProjectModel(TaviProjectInterface):
             inst = self.tavi_data.fetch_by_uuid(uuid)
             if isinstance(inst, RawScan):
                 raw_scans.append(inst)
-            if isinstance(inst, ProcessedScan):
-                processed_scans.append(inst)
+            # HistogramData is a ProcessedScan, so it is tested first or a 2D map would be staged as a 1D scan.
             if isinstance(inst, HistogramData):
                 histograms.append(inst)
+            elif isinstance(inst, ProcessedScan):
+                processed_scans.append(inst)
             if isinstance(inst, Plot):
                 plots.append(inst)
             if isinstance(inst, FitEntry):
@@ -394,6 +395,6 @@ def _with_name(
 ) -> ProcessedScan | HistogramData | Plot | FitEntry | FitSummary:
     """Return a copy of a renameable item carrying ``name``, leaving the stored one untouched."""
     # A scan keeps its name in tavimeta, like every scan, rather than in a name field.
-    if isinstance(item, (ProcessedScan, HistogramData)):
+    if isinstance(item, ProcessedScan):
         return item.model_copy(update={"tavimeta": dataclasses.replace(item.tavimeta, friendly_name=name)})
     return item.model_copy(update={"name": name})
