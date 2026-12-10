@@ -49,6 +49,10 @@ class TaviData(BaseModel):
         """Return the uuids of the raw scans that pass every filter, in load order; no filters passes them all."""
         return [uuid for uuid, scan in self.raw_scans.items() if all(f.matches(scan) for f in filters)]
 
+    def filter_excluded_raw_scans(self, filters: list[ScanFilter]) -> list[UUID]:
+        """Return the uuids of the raw scans that pass every filter, in load order; no filters passes them all."""
+        return [uuid for uuid, scan in self.raw_scans.items() if not all(f.matches(scan) for f in filters)]
+
     def purge(self, uuids: list[UUID]) -> PurgeResult:
         """
         Delete the named items and everything left dangling by them, and report what went.

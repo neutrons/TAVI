@@ -84,11 +84,11 @@ class PlotterPresenter(AbstractPresenter):
 
     def init_view(self) -> None:
         """Create the 1D plot view."""
-        self._view = Plot1DView()
+        self._view: Plot1DView = Plot1DView()
 
     def handle_clear_focus(self, _: ClearFocusEvent) -> None:
         """Empty the canvas and dropdown, and reset the controls for whatever is focused next."""
-        self._view.reset_controls_to_defaults()
+        self._view.reset_controls_to_defaults_signal.emit()
         self._view.render_plots_signal.emit([])
         self._view.set_plot_options_signal.emit([], 0)
         self._focused_series_uuids = []
@@ -106,8 +106,8 @@ class PlotterPresenter(AbstractPresenter):
         if e.scans and not self._columns_offered:
             self._columns_offered = True
             columns = list(e.scans[0].data.data.keys())
-            self._view.set_axis_options(columns)
-            self._view.set_preset_channel_options(columns)
+            self._view.set_axis_options_signal.emit(columns)
+            self._view.set_preset_channel_options_signal.emit(columns)
 
     def handle_histogram_focus(self, e: FocusHistogramEvent) -> None:
         """Draw the first focused 2D map - the canvas holds one, and a map is never staged or edited."""

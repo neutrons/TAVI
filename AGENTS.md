@@ -64,7 +64,7 @@ announces its result with a `Sync*Event`:
   of the event (`model_copy(deep=True)`) — so an event can safely carry
   model-owned domain objects without callers being able to mutate shared state.
 - Dispatch is synchronous and recursion-guarded (`call_depth_max`, currently
-  5) — a handler publishing another event nests one level deeper. Read
+  6) — a handler publishing another event nests one level deeper. Read
   `docs/source/guides/event_broker.rst` before adding a new link in an
   existing chain; it's easy to blow the depth budget.
 - **Presenters hold uuids, not domain objects.** A presenter may cache a
