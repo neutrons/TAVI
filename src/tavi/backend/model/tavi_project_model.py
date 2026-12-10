@@ -330,6 +330,8 @@ class TaviProjectModel(TaviProjectInterface):
         if except_ is None:
             except_ = list()
         items = [uuid for uuid in self._last_focused_items if uuid not in except_]
+        if items and items == self._last_focused_items:
+            return
         if items:
             self._event_broker.publish(FocusEvent(ids=items))
             return
