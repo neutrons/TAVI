@@ -144,7 +144,9 @@ models may come to depend on, the same way staging is broadcast.
                 Note over TPM,PV: relists every raw scan, as below
             end
             FM->>TPM: ApplyFilterEvent(filter)
-            TPM->>TPM: ClearFocusEvent
+            opt focus affected by filter
+                TPM->>TPM: ClearFocusEvent
+            end
             TPM->>LRS: ClearRawScansEvent
             LRS->>PV: clear_raw_scans()
             TPM->>TD: filter_raw_scans([filter])
@@ -173,9 +175,10 @@ loaded. The scans that fail stay in ``TaviData``; nothing announces
 ``RemoveRawScanEvent``, which would tell ``PlotModel`` and the fit presenters
 that the scan had left the project.
 
-**Filtering clears the focus.** Someone who filters wants to stop looking at what
+**Filtering conditionally clears the focus.** Someone who filters wants to stop looking at what
 the filter excludes, and the tree's selection goes with its rows, so every
-relisting starts with ``ClearFocusEvent``. The tree drops its selection without
+relisting checks for changes in the focus and emits a
+ ``ClearFocusEvent`` if the focus would be affected. The tree drops its selection without
 publishing a ``FocusEvent`` of its own, so the chain does not re-enter itself.
 
 **Loading while filtered.** ``TaviProjectModel`` remembers the applied filters
