@@ -753,7 +753,7 @@ def test_focus_captures_most_recent_focus(model: TaviProjectModel):
     assert model._last_focused_items[0] == scan.uuid
 
 
-def test_refocus_uses_most_recent_focus(model: TaviProjectModel):
+def test_refocus_without_changes_leaves_focus_untouched(model: TaviProjectModel):
     scan = make_raw_scan()
     model.tavi_data.raw_scans[scan.uuid] = scan
 
@@ -765,8 +765,28 @@ def test_refocus_uses_most_recent_focus(model: TaviProjectModel):
     assert received[0].scans[0].uuid == scan.uuid
 
     model._refocus_items()
+    assert len(received) == 1
+
+
+def test_refocus_excludes_provided_uuids(model: TaviProjectModel):
+    scan = make_raw_scan("s1")
+    other_scan = make_raw_scan("s2")
+    model.tavi_data.raw_scans[scan.uuid] = scan
+    model.tavi_data.raw_scans[other_scan.uuid] = other_scan
+
+    received = []
+    EventBroker().register(FocusRawScanEvent, received.append)
+    EventBroker().publish(FocusEvent(ids=[scan.uuid, other_scan.uuid]))
+
+    assert len(received) == 1
+    assert len(received[0].scans) == 2
+    assert received[0].scans[0].uuid == scan.uuid
+    assert received[0].scans[1].uuid == other_scan.uuid
+
+    model._refocus_items([other_scan.uuid])
     assert len(received) == 2
-    assert received[1].scans[0].uuid == scan.uuid
+    assert len(received[1].scans) == 1
+    assert received[0].scans[0].uuid == scan.uuid
 
 
 # ---------------------------------------------------------------------------
@@ -1686,14 +1706,14 @@ def test_apply_filter_clears_focus_when_filtered(model: TaviProjectModel):
     assert listed_uuids(received) == [UUID(value="s2"), UUID(value="s3")]
 
 
-def test_apply_filter_resets_focus_when_not_filtered(model: TaviProjectModel):
+def test_apply_filter_ignores_focus_when_not_filtered(model: TaviProjectModel):
     store_numbered_scans(model)
     received = record_listing(model)
     model._last_focused_items = [UUID(value="s2")]
 
     EventBroker().publish(ApplyFilterEvent(filter=make_scan_filter()))
 
-    assert [type(e) for e in received] == [ClearFocusEvent, FocusEvent, ClearRawScansEvent, AddRawScanEvent, AddRawScanEvent]
+    assert [type(e) for e in received] == [ClearRawScansEvent, AddRawScanEvent, AddRawScanEvent]
     assert listed_uuids(received) == [UUID(value="s2"), UUID(value="s3")]
 
 
