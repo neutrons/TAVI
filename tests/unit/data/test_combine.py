@@ -1,4 +1,4 @@
-"""Tests for CombineOps, the one entry point that appends or rebins and stores the result."""
+"""Tests for CombineOps, the one entry point that appends or rebins."""
 
 import pytest
 
@@ -8,8 +8,10 @@ from tavi.library.data.algorithms.equal_step_bin import EqualStepRebinOps
 from tavi.library.data.combine import CombineOps
 from tavi.library.data.enum.rebin_mode import RebinMode
 from tavi.library.data.normalization import Normalization
+from tavi.library.data.readonly_tavi_data import ReadOnlyTaviData
 from tavi.library.data.scan import UUID, ProcessedScan, Provenance, RawScan, ScanData, ScanMetadata, TaviMetadata
 from tavi.library.data.tavi_data import TaviData
+from tavi.meta.exception.nonrecoverable.read_only_error import ReadOnlyError
 
 COLUMNS = ["qh", "detector", "monitor"]
 
@@ -308,3 +310,24 @@ def test_a_failed_combine_stores_nothing():
         CombineOps(tavi_data, [scan.uuid], COLUMNS, norm="monitor", tol=0.5, step=1.0).exec()
 
     assert tavi_data.processed_scans == {}
+
+
+def test_combine_holds_the_pool_read_only():
+    tavi_data = make_tavi_data(make_countable_scan())
+    op = CombineOps(tavi_data, [UUID(value="scan-001")], COLUMNS)
+    assert isinstance(op.tavi_data, ReadOnlyTaviData)
+    with pytest.raises(ReadOnlyError):
+        op.tavi_data.purge([UUID(value="scan-001")])
+
+
+def test_combine_hands_its_delegate_the_same_read_only_wrapper():
+    op = CombineOps(make_tavi_data(make_countable_scan()), [UUID(value="scan-001")], COLUMNS, tol=0.5)
+    assert op._resolve_delegate().tavi_data is op.tavi_data
+
+
+def test_combine_sees_scans_added_to_the_pool_after_construction():
+    tavi_data = make_tavi_data()
+    op = CombineOps(tavi_data, [UUID(value="scan-001")], COLUMNS)
+    scan = make_countable_scan()
+    tavi_data.raw_scans[scan.uuid] = scan
+    assert op.exec().prov.contributing_scans == {scan.uuid: 1}

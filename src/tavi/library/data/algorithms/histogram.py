@@ -9,6 +9,7 @@ from tavi.library.data.algorithms.append_ops import AppendOp
 from tavi.library.data.combine_recipe import CombineRecipe, HistogramSettings, sources_in_order
 from tavi.library.data.normalization import Normalization
 from tavi.library.data.process_op import _norm_suffix
+from tavi.library.data.readonly_tavi_data import ReadOnlyTaviData, as_read_only
 from tavi.library.data.scan import UUID, HistogramData, ProcessedScan, RawScan
 from tavi.library.data.tavi_data import TaviData
 
@@ -45,7 +46,7 @@ class Histogram:
 
     def __init__(
         self,
-        tavi_data: TaviData,
+        tavi_data: TaviData | ReadOnlyTaviData,
         uuids: Sequence[UUID],
         columns: Sequence[str],
         bins: Any = None,
@@ -54,13 +55,13 @@ class Histogram:
         tol: Sequence[float] = (POSITION_TOL, POSITION_TOL),
     ) -> None:
         """Store the origins, the ``[x, y, z, norm]`` columns, the binning, the scale and the ``bins=None`` tolerance."""
-        self.tavi_data = tavi_data
+        self.tavi_data = as_read_only(tavi_data)
         self.uuids = uuids
         self.bins = bins
         self.range = range
         self.multiplication = multiplication
         self.tol = tol
-        self._append_op = AppendOp(tavi_data, uuids, columns)
+        self._append_op = AppendOp(self.tavi_data, uuids, columns)
 
     @property
     def columns(self) -> Sequence[str]:
@@ -103,13 +104,13 @@ class Histogram:
 
     def exec(self) -> HistogramData:
         """
-        Append the origins, bin them, and register the normalized intensity map in ``tavi_data.processed_scans``.
+        Append the origins, bin them, and return the normalized intensity map.
 
         The result keeps what the append built - a fresh uuid, the appended points as ``data``,
         every origin in ``prov.contributing_scans`` and ``(x, y)`` as ``tavimeta.default_axis`` -
         and records the norm column and scale in ``tavimeta.normalization``, each bin's summed norm in
-        ``norm_sums`` and the binning, with the edges it laid, in ``recipe``. It is
-        returned as well as stored, so a caller need not look it back up.
+        ``norm_sums`` and the binning, with the edges it laid, in ``recipe``. Storing it is the
+        model layer's job.
         """
         self.validate()
 

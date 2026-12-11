@@ -4,6 +4,7 @@ from typing import Sequence
 
 from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe, sources_in_order
 from tavi.library.data.process_op import ProcessOps
+from tavi.library.data.readonly_tavi_data import ReadOnlyTaviData
 from tavi.library.data.scan import (
     UUID,
     ProcessedScan,
@@ -26,7 +27,7 @@ class AppendOp(ProcessOps):
     result's rows stay aligned.
     """
 
-    def __init__(self, tavi_data: TaviData, uuids: Sequence[UUID], columns: Sequence[str]) -> None:
+    def __init__(self, tavi_data: TaviData | ReadOnlyTaviData, uuids: Sequence[UUID], columns: Sequence[str]) -> None:
         """Store the origins, and the columns to carry over - at least two, the first two becoming the default axis."""
         super().__init__(tavi_data, uuids)
         self.columns = columns

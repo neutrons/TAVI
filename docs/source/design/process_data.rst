@@ -10,11 +10,13 @@ ProcessOps
    ``equal_step_bin.EqualStepRebinOps`` and ``bin_by_tol.ToleranceRebinOps``.
    ``tavi.library.data.combine.CombineOps`` sits over the three as the single
    entry point a caller reaches for, resolving which of them the given
-   parameters describe and storing what comes back.
+   parameters describe and returning what comes back.
 
    :param tavi_data: The project data holding the raw and processed scans that
-      uuids are resolved against, via ``TaviData.fetch_by_uuid``.
-   :type tavi_data: TaviData
+      uuids are resolved against, via ``fetch_by_uuid``. Held as a
+      ``ReadOnlyTaviData``: a ``TaviData`` is wrapped on construction, and one
+      already wrapped is passed through, so a delegate shares its caller's wrapper.
+   :type tavi_data: TaviData | ReadOnlyTaviData
    :param uuids: Origin scan uuids, in the order the operation takes them.
    :type uuids: Sequence[UUID]
 
@@ -46,7 +48,7 @@ scan mutated and nothing added to ``Plot``/``PlotSeries``.
     classDiagram
         class ProcessOps {
             <<abstract>>
-            +TaviData tavi_data
+            +ReadOnlyTaviData tavi_data
             +Sequence~UUID~ uuids
             +int size
             +validate()*
@@ -57,9 +59,7 @@ scan mutated and nothing added to ``Plot``/``PlotSeries``.
             +validate()
             +exec() ProcessedScan
         }
-        class TaviData {
-            +dict~UUID,RawScan~ raw_scans
-            +dict~UUID,ProcessedScan~ processed_scans
+        class ReadOnlyTaviData {
             +fetch_by_uuid(uuid) Scan
         }
         class ProcessedScan {
@@ -88,10 +88,9 @@ scan mutated and nothing added to ``Plot``/``PlotSeries``.
         }
         ProcessOps <|-- AppendOp
         ProcessOps <|-- CombineOps
-        ProcessOps ..> TaviData : reads fetch_by_uuid()
+        ProcessOps ..> ReadOnlyTaviData : reads fetch_by_uuid()
         AppendOp ..> ProcessedScan : produces
         CombineOps ..> AppendOp : delegates to
-        CombineOps ..> TaviData : writes processed_scans
         ProcessedScan "1" --> "1..*" Scan : derived from (prov.contributing_scans)
         ProcessedScan *-- CombineRecipe : records
         class CombineSource {
@@ -185,7 +184,7 @@ CombineOps
         - ``AppendOp(tavi_data, uuids, columns)``
 
    ``CombineOps`` holds no binning maths of its own. It resolves the mode,
-   refuses parameters that mode has no use for, delegates, and stores.
+   refuses parameters that mode has no use for, delegates, and returns the result.
 
    .. code-block:: python
 
@@ -198,13 +197,12 @@ CombineOps
            multiplication=10000,
        ).exec()
 
-       assert tavi_data.fetch_by_uuid(result.uuid) is result
+       assert result.uuid not in tavi_data.processed_scans
        assert result.tavimeta.normalization == Normalization(column="monitor", value=10000)
        assert result.recipe.settings == EqualStepSettings(step=0.1)
 
-   :param tavi_data: The pool the origin uuids are looked up in, **and** the pool
-      the result is written into.
-   :type tavi_data: TaviData
+   :param tavi_data: The pool the origin uuids are looked up in, held read-only.
+   :type tavi_data: TaviData | ReadOnlyTaviData
    :param uuids: Origin scan uuids, at least one, each of which must be a ``RawScan``.
    :type uuids: Sequence[UUID]
    :param columns: Names of the columns to carry over, at least two.
@@ -455,6 +453,13 @@ Producing is not storing
 
 ``exec`` returns a ``ProcessedScan`` and registers it nowhere. An operation only
 ever reads the pool it was handed, because the model layer owns ``TaviData``.
+``ProcessOps.__init__`` enforces that by holding the pool as a ``ReadOnlyTaviData``
+(see ``tavi.library.data.readonly_tavi_data``). The wrapper answers
+``fetch_by_uuid`` and nothing else: an op that reaches for a store, ``all_scans``
+or ``purge`` raises ``ReadOnlyError`` instead of quietly reading or changing
+project state, and a new need is met by a named query on the wrapper rather than a
+store to walk. The wrapper is live, not a snapshot, so scans the owner adds after
+construction are still found, and every item it hands out is a deep copy.
 
 A separate exception, on a different axis: the rebinning operations
 ``EqualStepRebinOps`` and ``ToleranceRebinOps`` reduce each bin by summing raw
