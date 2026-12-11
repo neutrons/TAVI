@@ -319,7 +319,7 @@ def test_combine_holds_the_pool_read_only():
         op.tavi_data.purge([UUID(value="scan-001")])
 
 
-def test_combine_hands_its_delegate_the_same_read_only_view():
+def test_combine_hands_its_delegate_the_same_read_only_wrapper():
     op = CombineOps(make_tavi_data(make_countable_scan()), [UUID(value="scan-001")], COLUMNS, tol=0.5)
     assert op._resolve_delegate().tavi_data is op.tavi_data
 

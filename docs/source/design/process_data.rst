@@ -14,8 +14,8 @@ ProcessOps
 
    :param tavi_data: The project data holding the raw and processed scans that
       uuids are resolved against, via ``fetch_by_uuid``. Held as a
-      ``ReadOnlyTaviData``: a ``TaviData`` is wrapped on construction, and a view
-      already wrapped is passed through, so a delegate shares its caller's view.
+      ``ReadOnlyTaviData``: a ``TaviData`` is wrapped on construction, and one
+      already wrapped is passed through, so a delegate shares its caller's wrapper.
    :type tavi_data: TaviData | ReadOnlyTaviData
    :param uuids: Origin scan uuids, in the order the operation takes them.
    :type uuids: Sequence[UUID]
@@ -454,11 +454,11 @@ Producing is not storing
 ``exec`` returns a ``ProcessedScan`` and registers it nowhere. An operation only
 ever reads the pool it was handed, because the model layer owns ``TaviData``.
 ``ProcessOps.__init__`` enforces that by holding the pool as a ``ReadOnlyTaviData``
-(see ``tavi.library.data.readonly_tavi_data``). The view answers
+(see ``tavi.library.data.readonly_tavi_data``). The wrapper answers
 ``fetch_by_uuid`` and nothing else: an op that reaches for a store, ``all_scans``
 or ``purge`` raises ``ReadOnlyError`` instead of quietly reading or changing
-project state, and a new need is met by a named query on the view rather than a
-store to walk. The view is live, not a snapshot, so scans the owner adds after
+project state, and a new need is met by a named query on the wrapper rather than a
+store to walk. The wrapper is live, not a snapshot, so scans the owner adds after
 construction are still found, and every item it hands out is a deep copy.
 
 A separate exception, on a different axis: the rebinning operations

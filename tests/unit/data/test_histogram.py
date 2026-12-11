@@ -216,7 +216,7 @@ def test_measured_positions_groups_jitter_and_reports_each_span():
     assert measured_positions(values, 0.01) == [(1.6499, 1.65), (1.7999, 1.8001)]
 
 
-def test_histogram_and_its_append_share_one_read_only_view():
+def test_histogram_and_its_append_share_one_read_only_wrapper():
     tavi_data, uuids = make_two_constant_q_scans()
     op = Histogram(tavi_data, uuids, COLUMNS)
     assert isinstance(op.tavi_data, ReadOnlyTaviData)

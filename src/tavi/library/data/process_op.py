@@ -31,7 +31,7 @@ class ProcessOps(metaclass=abc.ABCMeta):
     """
 
     def __init__(self, tavi_data: TaviData | ReadOnlyTaviData, uuids: Sequence[UUID]) -> None:
-        """Store a read-only view of the pool to look uuids up in, and the origin uuids in the order the op takes them."""
+        """Store a read-only wrapper around the pool to look uuids up in, and the origin uuids in the order the op takes them."""
         self.tavi_data = as_read_only(tavi_data)
         self.uuids = uuids
 

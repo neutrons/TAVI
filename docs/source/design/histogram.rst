@@ -297,10 +297,11 @@ Histogram tab reaches it through ``CombineModel`` instead, which turns each
 axis's Start/Stop/Step into explicit bin edges (a blank Step gives one bin per
 measured position, values within ``POSITION_TOL`` counting as one, with edges
 midway between neighbours) and runs it. Like a ``ProcessOps``, ``Histogram``
-holds its pool as a ``ReadOnlyTaviData`` and only returns the map; the model
-publishes ``SaveProcessedScanEvent`` to store it in ``TaviData.processed_scans``
-— typed ``StoredProcessedScan``, ``ProcessedScan | HistogramData`` told apart
-by ``dimension`` — so a map is listed, renamed and focused like any other
-processed scan. Clicking it
+can only look scans up in the project, through a ``ReadOnlyTaviData``, so it
+cannot store what it builds: ``Histogram.exec()`` returns the new
+``HistogramData`` and the model publishes ``SaveProcessedScanEvent`` to store it
+in ``TaviData.processed_scans`` — typed ``StoredProcessedScan``,
+``ProcessedScan | HistogramData`` told apart by ``dimension`` — so a 2D map is
+listed, renamed and focused like any other processed scan. Clicking it
 publishes ``FocusHistogramEvent`` and the plotter draws it with
 ``pcolormesh`` (see :doc:`frontend/visualization_flow`).

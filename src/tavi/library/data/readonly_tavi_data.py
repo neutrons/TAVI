@@ -1,4 +1,4 @@
-"""Read-only view onto a TaviData, for handing the project's state to code that must not own it."""
+"""Read-only wrapper around a TaviData, for handing the project's state to code that must not own it."""
 
 from copy import deepcopy
 from typing import Any, NoReturn
@@ -12,11 +12,11 @@ _ROOT_ONLY = "State is managed at the application root, not here."
 
 
 class ReadOnlyError(AttributeError):
-    """Raised when a consumer of a read-only view tries to change or reach past it."""
+    """Raised when a consumer of a read-only wrapper tries to change or reach past it."""
 
 
-def _refuse_mutation(view: object, name: str) -> NoReturn:
-    raise ReadOnlyError(f"Cannot set or delete {name!r}: {type(view).__name__} is read-only. {_ROOT_ONLY}")
+def _refuse_mutation(wrapper: object, name: str) -> NoReturn:
+    raise ReadOnlyError(f"Cannot set or delete {name!r}: {type(wrapper).__name__} is read-only. {_ROOT_ONLY}")
 
 
 def _is_private(name: str) -> bool:
@@ -24,14 +24,14 @@ def _is_private(name: str) -> bool:
     return name.startswith("_") and not (name.startswith("__") and name.endswith("__"))
 
 
-def _internal(view: object, name: str) -> Any:
+def _internal(wrapper: object, name: str) -> Any:
     """Read a private slot from inside the module, past the guard that refuses it to callers."""
-    return object.__getattribute__(view, name)
+    return object.__getattribute__(wrapper, name)
 
 
 class ReadOnlyTaviData:
     """
-    Read-only proxy over a TaviData that answers lookups by uuid and nothing else.
+    Read-only wrapper around a TaviData that answers lookups by uuid and nothing else.
 
     Every item handed out is a deep copy, so a consumer can inspect and transform what it gets
     without changing the project's state. Anything outside ``fetch_by_uuid`` raises
@@ -46,7 +46,7 @@ class ReadOnlyTaviData:
     __slots__ = ("_data",)
 
     def __init__(self, data: TaviData) -> None:
-        """Wrap ``data`` without copying it, so the view stays live as the owner changes it."""
+        """Wrap ``data`` without copying it, so the wrapper stays live as the owner changes it."""
         if not isinstance(data, TaviData):
             raise TypeError(f"ReadOnlyTaviData wraps a TaviData, not {type(data).__name__}.")
         object.__setattr__(self, "_data", data)
@@ -74,7 +74,7 @@ class ReadOnlyTaviData:
         _refuse_mutation(self, name)
 
     def __repr__(self) -> str:
-        """Describe the view by the size of each store, never by contents."""
+        """Describe the wrapper by the size of each store, never by contents."""
         d = _internal(self, "_data")
         sizes = ", ".join(
             f"{name}={len(getattr(d, name))}" for name in ("raw_scans", "processed_scans", "plots", "fits", "filters")
@@ -83,5 +83,5 @@ class ReadOnlyTaviData:
 
 
 def as_read_only(data: TaviData | ReadOnlyTaviData) -> ReadOnlyTaviData:
-    """Return ``data`` as a read-only view, wrapping a TaviData and passing an existing view through."""
+    """Return ``data`` read-only, wrapping a TaviData and passing an existing wrapper through."""
     return data if isinstance(data, ReadOnlyTaviData) else ReadOnlyTaviData(data)
