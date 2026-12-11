@@ -8,9 +8,10 @@ from tavi.library.data.algorithms.equal_step_bin import EqualStepRebinOps
 from tavi.library.data.combine import CombineOps
 from tavi.library.data.enum.rebin_mode import RebinMode
 from tavi.library.data.normalization import Normalization
-from tavi.library.data.readonly_tavi_data import ReadOnlyError, ReadOnlyTaviData
+from tavi.library.data.readonly_tavi_data import ReadOnlyTaviData
 from tavi.library.data.scan import UUID, ProcessedScan, Provenance, RawScan, ScanData, ScanMetadata, TaviMetadata
 from tavi.library.data.tavi_data import TaviData
+from tavi.meta.exception.nonrecoverable.read_only_error import ReadOnlyError
 
 COLUMNS = ["qh", "detector", "monitor"]
 

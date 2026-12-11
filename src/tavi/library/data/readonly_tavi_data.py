@@ -7,12 +7,9 @@ from tavi.library.data.fit_entry import FitEntry, FitSummary
 from tavi.library.data.plot import Plot
 from tavi.library.data.scan import UUID, HistogramData, ProcessedScan, RawScan
 from tavi.library.data.tavi_data import TaviData
+from tavi.meta.exception.nonrecoverable.read_only_error import ReadOnlyError
 
 _ROOT_ONLY = "State is managed at the application root, not here."
-
-
-class ReadOnlyError(AttributeError):
-    """Raised when a consumer of a read-only wrapper tries to change or reach past it."""
 
 
 def _refuse_mutation(wrapper: object, name: str) -> NoReturn:
@@ -76,9 +73,7 @@ class ReadOnlyTaviData:
     def __repr__(self) -> str:
         """Describe the wrapper by the size of each store, never by contents."""
         d = _internal(self, "_data")
-        sizes = ", ".join(
-            f"{name}={len(getattr(d, name))}" for name in ("raw_scans", "processed_scans", "plots", "fits", "filters")
-        )
+        sizes = ", ".join(f"{name}={len(getattr(d, name))}" for name in TaviData.STORES)
         return f"{type(self).__name__}({sizes})"
 
 

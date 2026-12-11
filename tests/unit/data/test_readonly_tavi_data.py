@@ -3,9 +3,10 @@
 import pytest
 
 from tavi.library.data.plot import Plot, PlotSeries
-from tavi.library.data.readonly_tavi_data import ReadOnlyError, ReadOnlyTaviData, as_read_only
+from tavi.library.data.readonly_tavi_data import ReadOnlyTaviData, as_read_only
 from tavi.library.data.scan import UUID, Provenance, RawScan, ScanData, ScanMetadata, TaviMetadata
 from tavi.library.data.tavi_data import TaviData
+from tavi.meta.exception.nonrecoverable.read_only_error import ReadOnlyError
 
 
 def make_raw_scan(uuid_val="scan-001") -> RawScan:
@@ -130,3 +131,16 @@ def test_wrapper_refuses_reading_its_private_state():
 def test_as_read_only_passes_an_existing_wrapper_through():
     _, wrapper, _, _ = make_wrapper()
     assert as_read_only(wrapper) is wrapper
+
+
+def test_hasattr_and_getattr_with_a_default_answer_for_a_refused_name():
+    _, wrapper, _, _ = make_wrapper()
+
+    assert not hasattr(wrapper, "raw_scans")
+    assert getattr(wrapper, "purge", None) is None
+
+
+def test_repr_counts_every_store():
+    _, wrapper, _, _ = make_wrapper()
+
+    assert repr(wrapper) == "ReadOnlyTaviData(raw_scans=1, processed_scans=0, plots=1, fits=0, filters=0)"
