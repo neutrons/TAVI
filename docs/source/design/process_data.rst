@@ -302,6 +302,16 @@ CombineModel
           as a ``ReportErrorEvent`` and returned as
           ``ModelResponse(ERROR, message)`` rather than raised into a worker
           thread nothing is watching.
+      * - Metadata
+        - The result's ``metadata`` gets every value of the request,
+          ``CombineRequest.as_metadata(source_scan_names)``: flat keys
+          (``x_axis``, ``tol``, ``normalization.column``, a histogram's
+          ``x.start``/``x.step`` ...) filed under the "Combine Request"
+          category, blanks kept as ``None``, plus ``source_scan_names``.
+          The recipe records what a
+          rerun reads; the metadata records what the user typed, which for a
+          histogram's grid differs. Names are written when the combine runs,
+          so a source renamed later keeps its old name here.
       * - Success
         - ``CombineOps.exec`` the model publishes
           ``SaveProcessedScanEvent(processed_scan)``, then
@@ -400,8 +410,8 @@ a row under ``/Combined`` later focuses it again, the same way a raw one is
 focused: ``TaviProjectModel`` publishes ``FocusProcessedScanEvent``,
 ``PlotModel`` answers with a preview plot of its ``default_axis`` — the
 combination's x and y columns — and from there it is staged, edited, saved and
-shown in the data tab like any raw scan (see
-:doc:`frontend/visualization_flow`). It travels on its own event rather than
+shown in the data tab like any raw scan, its request listed as its metadata
+(see :doc:`frontend/visualization_flow`). It travels on its own event rather than
 ``FocusRawScanEvent`` because ``CombinePresenter`` subscribes to that one, and
 ``CombineOps`` refuses processed origins.
 

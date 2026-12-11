@@ -54,7 +54,7 @@ Participants
   "Current Plot" dropdown, and publishes the user's staging choices
   (``ClearStageEvent``/``StageSeriesEvent``)
 - **Data file presenter + view** — shows the lead staged series' scan in the
-  Data File tab
+  Data File tab, or the first focused 2D map
 - **Fitting presenter** — fits the staged series and shows the lead one in
   the fitting panel (see :doc:`fit_data_model`)
 
@@ -141,6 +141,13 @@ Histogram tab) is a shorter branch. ``TaviProjectModel`` publishes
 ``PlotModel`` does not subscribe — a map is not a series, so there is no
 preview to build and nothing to stage — and ``PlotterPresenter`` forwards the
 first map to ``Plot1DView`` through ``render_histogram_signal``.
+``DataFilePresenter`` subscribes too and lists the first map one row per bin
+(``HistogramData.columns()``).
+
+A combined scan, 1D or 2D, needs nothing more to show what it was made from:
+``CombineModel`` files the request it ran in the scan's own ``metadata``
+under "Combine Request" (see :doc:`../process_data`), so the Data File tab
+lists it as it lists any scan's metadata.
 
 A group fit summary (a ``FitSummary`` under Fits, see :doc:`group_fit_flow`)
 follows the same shape: ``TaviProjectModel`` publishes ``FocusFitSummaryEvent``

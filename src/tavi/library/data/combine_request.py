@@ -1,7 +1,7 @@
 """What a user asked a combination to be, validated as it is built."""
 
 import math
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Any, Literal, Optional, Sequence
 
 from pydantic import AfterValidator, BaseModel, Field, model_validator
 
@@ -18,6 +18,10 @@ from tavi.library.data.combine_recipe import (
 from tavi.library.data.enum.rebin_mode import RebinMode
 from tavi.library.data.identifier import UUID
 from tavi.library.data.normalization import Normalization
+from tavi.library.data.scan import ScanMetadata
+
+#: The ``ScanMetadata`` category a combined scan files its request under.
+REQUEST_CATEGORY = "Combine Request"
 
 
 def _weighting(normalization: Normalization) -> Normalization:
@@ -105,3 +109,39 @@ class CombineRequest(BaseModel):
     def rebin_mode(self) -> RebinMode:
         """Which combination is asked for."""
         return self.settings.mode
+
+    def as_metadata(self, source_scan_names: Sequence[str]) -> ScanMetadata:
+        """
+        Every value of this request as flat key/value metadata, filed under ``REQUEST_CATEGORY``.
+
+        ``source_scan_names`` are the sources' friendly names, in request order, as they were when
+        combined - a uuid alone tells the user nothing.
+        Nested values are keyed by their path (``normalization.column``, ``x.step``); the settings'
+        own fields drop the ``settings.`` prefix, there being only one mode's. A value left blank is
+        kept as ``None``, so the metadata says it was left out rather than omitting it.
+        """
+        if len(source_scan_names) != len(self.source_scan_uuids):
+            raise ValueError(
+                f"Expected one name per source scan ({len(self.source_scan_uuids)}), got {len(source_scan_names)}."
+            )
+        dumped = self.model_dump(mode="json")
+        settings = dumped.pop("settings")
+        uuids = dumped.pop("source_scan_uuids")
+        data = {
+            "source_scan_uuids": uuids,
+            "source_scan_names": list(source_scan_names),
+            **_flatten(dumped),
+            **_flatten(settings),
+        }
+        return ScanMetadata(data=data, categories={REQUEST_CATEGORY: list(data)})
+
+
+def _flatten(values: dict[str, Any], prefix: str = "") -> dict[str, Any]:
+    """Flatten nested dicts into one level, joining keys with ``.``."""
+    flat: dict[str, Any] = {}
+    for key, value in values.items():
+        if isinstance(value, dict):
+            flat.update(_flatten(value, f"{prefix}{key}."))
+        else:
+            flat[f"{prefix}{key}"] = value
+    return flat
