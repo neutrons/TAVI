@@ -203,6 +203,8 @@ class HistogramData(ProcessedScan):
     counts: IntArray
     norm_sums: FloatArray
 
+    # The Data File tab's grid takes named columns, as ``ScanData.data`` holds them; the map lives in
+    # 2D numpy grids instead, so it is flattened here to be listed there like any scan's data.
     def columns(self) -> dict[str, list]:
         """
         The map as named columns, one row per bin: x and y centres, intensity, error, point count and summed norm.
