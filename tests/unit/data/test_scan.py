@@ -1,12 +1,16 @@
 # tests/unit/data/test_scan.py
 
+import math
+
+import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe
+from tavi.library.data.combine_recipe import AppendSettings, CombineRecipe, HistogramSettings
 from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import (
     UUID,
+    HistogramData,
     ProcessedScan,
     Provenance,
     RawScan,
@@ -246,3 +250,37 @@ def test_uuid_factory_field_generates_through_new_uuid(monkeypatch):
         uuid: UUID = UUIDFactory()
 
     assert HasUUID().uuid == UUID(value="fixed")
+
+
+def make_histogram() -> HistogramData:
+    return HistogramData(
+        uuid=UUID(value="hist-001"),
+        data=ScanData(),
+        metadata=ScanMetadata(),
+        tavimeta=make_tavimeta(),
+        prov=make_provenance(),
+        intensity_name="detector",
+        x_edges=np.array([0.5, 1.5, 2.5]),
+        y_edges=np.array([-0.5, 0.5, 1.5]),
+        x_centers=np.array([1.0, 2.0]),
+        y_centers=np.array([0.0, 1.0]),
+        intensity=np.array([[4.0, np.nan], [np.nan, 9.0]]),
+        error=np.array([[2.0, np.nan], [np.nan, 3.0]]),
+        counts=np.array([[1, 0], [0, 1]]),
+        norm_sums=np.array([[1.0, 0.0], [0.0, 1.0]]),
+        recipe=CombineRecipe(
+            sources=[],
+            columns=["qh", "en", "detector", "monitor"],
+            settings=HistogramSettings(x_edges=[0.5, 1.5, 2.5], y_edges=[-0.5, 0.5, 1.5]),
+        ),
+    )
+
+
+def test_histogram_columns_list_one_row_per_bin_along_y_within_x():
+    columns = make_histogram().columns()
+
+    assert list(columns) == ["qh", "en", "detector", "error", "counts", "monitor"]
+    assert columns["qh"] == [1.0, 1.0, 2.0, 2.0]
+    assert columns["en"] == [0.0, 1.0, 0.0, 1.0]
+    assert columns["counts"] == [1, 0, 0, 1]
+    assert columns["detector"][0] == 4.0 and math.isnan(columns["detector"][1])
