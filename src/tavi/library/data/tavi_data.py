@@ -1,5 +1,7 @@
 """TaviData module."""
 
+from typing import ClassVar
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from tavi.library.data.filter import ScanFilter
@@ -22,6 +24,9 @@ class PurgeResult(BaseModel):
 
 class TaviData(BaseModel):
     """High level data object tracking loaded state."""
+
+    #: The names of the uuid-keyed stores below, every one of the project's countable contents.
+    STORES: ClassVar[tuple[str, ...]] = ("raw_scans", "processed_scans", "plots", "fits", "filters")
 
     raw_scans: dict[UUID, RawScan] = Field(default_factory=dict)
     plots: dict[UUID, Plot] = Field(default_factory=dict)

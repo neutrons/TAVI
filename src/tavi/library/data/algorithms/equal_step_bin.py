@@ -7,6 +7,7 @@ from tavi.library.data.algorithms.append_ops import AppendOp
 from tavi.library.data.combine_recipe import CombineRecipe, EqualStepSettings, sources_in_order
 from tavi.library.data.normalization import Normalization
 from tavi.library.data.process_op import ERROR_COLUMN, ProcessOps, _norm_suffix
+from tavi.library.data.readonly_tavi_data import ReadOnlyTaviData
 from tavi.library.data.scan import (
     UUID,
     ProcessedScan,
@@ -35,7 +36,7 @@ class EqualStepRebinOps(ProcessOps):
 
     def __init__(
         self,
-        tavi_data: TaviData,
+        tavi_data: TaviData | ReadOnlyTaviData,
         uuids: Sequence[UUID],
         columns: Sequence[str],
         norm: str,

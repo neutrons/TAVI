@@ -7,6 +7,7 @@ from tavi.library.data.algorithms.bin_by_tol import ToleranceRebinOps
 from tavi.library.data.algorithms.equal_step_bin import EqualStepRebinOps
 from tavi.library.data.enum.rebin_mode import RebinMode
 from tavi.library.data.process_op import ProcessOps
+from tavi.library.data.readonly_tavi_data import ReadOnlyTaviData
 from tavi.library.data.scan import (
     UUID,
     ProcessedScan,
@@ -17,22 +18,18 @@ from tavi.library.data.tavi_data import TaviData
 
 class CombineOps(ProcessOps):
     """
-    Combine one or more raw scans into a single ``ProcessedScan``, registered in ``tavi_data``.
+    Combine one or more raw scans into a single ``ProcessedScan``.
 
     Which combination is run is read off the parameters rather than named: ``tol`` asks
     for a tolerance rebin, ``step`` for an equal-step one, and neither for a plain
     append. The combination itself is delegated to ``ToleranceRebinOps``,
     ``EqualStepRebinOps`` or ``AppendOp`` - this class resolves the mode, refuses
-    parameters that mode has no use for, and stores what comes back.
-
-    Unlike every other ``ProcessOps``, ``exec`` registers its result in
-    ``tavi_data.processed_scans``. Combining is how a derived scan comes to exist in a
-    project, and leaving that write to each caller is what has kept the store empty.
+    parameters that mode has no use for, and returns what comes back.
     """
 
     def __init__(
         self,
-        tavi_data: TaviData,
+        tavi_data: TaviData | ReadOnlyTaviData,
         uuids: Sequence[UUID],
         columns: Sequence[str],
         norm: str = "",
@@ -114,11 +111,11 @@ class CombineOps(ProcessOps):
 
     def exec(self) -> ProcessedScan:
         """
-        Run the combination the parameters describe and register the result in ``tavi_data.processed_scans``.
+        Run the combination the parameters describe and return the result.
 
         The result is whatever the delegated op built - its columns, its ``error``
         column where it computes one, its ``prov.contributing_scans`` and its friendly
-        name - and is returned as well as stored, so a caller need not look it back up.
+        name. Storing it is the model layer's job.
         """
         self.validate()
         processed_scan = self._resolve_delegate().exec()

@@ -7,6 +7,7 @@ import pytest
 
 from tavi.library.data.algorithms.histogram import Histogram, measured_positions
 from tavi.library.data.normalization import Normalization
+from tavi.library.data.readonly_tavi_data import ReadOnlyTaviData
 from tavi.library.data.scan import UUID, HistogramData, Provenance, RawScan, ScanData, ScanMetadata, TaviMetadata
 from tavi.library.data.tavi_data import TaviData
 
@@ -213,3 +214,10 @@ def test_measured_positions_groups_jitter_and_reports_each_span():
     values = np.array([1.8001, 1.6499, 1.65, 1.7999, 1.8])
 
     assert measured_positions(values, 0.01) == [(1.6499, 1.65), (1.7999, 1.8001)]
+
+
+def test_histogram_and_its_append_share_one_read_only_wrapper():
+    tavi_data, uuids = make_two_constant_q_scans()
+    op = Histogram(tavi_data, uuids, COLUMNS)
+    assert isinstance(op.tavi_data, ReadOnlyTaviData)
+    assert op._append_op.tavi_data is op.tavi_data

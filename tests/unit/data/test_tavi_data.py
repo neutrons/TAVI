@@ -360,3 +360,7 @@ def test_purge_removes_a_fit_summary_selected_directly():
 
     assert data.fits == {}
     assert result.fits == [summary.uuid]
+
+
+def test_stores_names_every_dict_field():
+    assert set(TaviData.STORES) == set(TaviData.model_fields)
