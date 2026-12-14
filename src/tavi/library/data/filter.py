@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from tavi.library.data.enum.filter_operator import FilterOperator
 from tavi.library.data.enum.filter_scope import FilterScope
+from tavi.library.data.nexus_io import NexusJsonModel
 from tavi.library.data.scan import UUID, Scan, UUIDFactory
 
 _NUMERIC_COMPARISONS: dict[FilterOperator, Callable[[float, float], bool]] = {
@@ -125,7 +126,7 @@ class FilterCriterion(BaseModel):
         return False
 
 
-class ScanFilter(BaseModel):
+class ScanFilter(NexusJsonModel, BaseModel):
     """A named, saved set of criteria; a scan passes when it satisfies every one of them."""
 
     uuid: UUID = UUIDFactory()

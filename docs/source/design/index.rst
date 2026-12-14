@@ -22,5 +22,6 @@ review and adhere to these guidelines when contributing to the project.
    process_data
    histogram
    tavi_library
+   nxstas_project_file
    load/index
    frontend/index
