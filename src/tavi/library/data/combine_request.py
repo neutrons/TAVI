@@ -1,7 +1,7 @@
 """What a user asked a combination to be, validated as it is built."""
 
 import math
-from typing import Annotated, Any, Literal, Optional, Sequence
+from typing import Annotated, Literal, Optional, Sequence
 
 from pydantic import AfterValidator, BaseModel, Field, model_validator
 
@@ -19,6 +19,7 @@ from tavi.library.data.enum.rebin_mode import RebinMode
 from tavi.library.data.identifier import UUID
 from tavi.library.data.normalization import Normalization
 from tavi.library.data.scan import ScanMetadata
+from tavi.meta.mapping import flatten
 
 #: The ``ScanMetadata`` category a combined scan files its request under.
 REQUEST_CATEGORY = "Combine Request"
@@ -130,18 +131,7 @@ class CombineRequest(BaseModel):
         data = {
             "source_scan_uuids": uuids,
             "source_scan_names": list(source_scan_names),
-            **_flatten(dumped),
-            **_flatten(settings),
+            **flatten(dumped),
+            **flatten(settings),
         }
         return ScanMetadata(data=data, categories={REQUEST_CATEGORY: list(data)})
-
-
-def _flatten(values: dict[str, Any], prefix: str = "") -> dict[str, Any]:
-    """Flatten nested dicts into one level, joining keys with ``.``."""
-    flat: dict[str, Any] = {}
-    for key, value in values.items():
-        if isinstance(value, dict):
-            flat.update(_flatten(value, f"{prefix}{key}."))
-        else:
-            flat[f"{prefix}{key}"] = value
-    return flat
