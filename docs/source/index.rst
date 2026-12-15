@@ -7,7 +7,8 @@ Tavi
 
 **T**\ riple - **A**\ xis Data **Vi**\ sualization Toolkit
 
-This tool enables users to visualize and analysis triple-axis data
+This tool enables users to visualize and analyze triple-axis data. New users should start with
+the :ref:`User Guide <user_guide>`.
 
 .. note::
 
@@ -21,8 +22,8 @@ Contents
 .. toctree::
    :maxdepth: 1
 
+   user_guide/index
    theory
-   gui
    installation
    design/index
    guides/index
