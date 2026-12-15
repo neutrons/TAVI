@@ -210,12 +210,24 @@ only fires for a target that returned successfully with the wrong type.
 
 This keeps thread boundaries clean and recovery centralized.
 
+EventBroker Contract
+--------------------
+
+The ``Worker`` only guards the method a proxy submitted. Event handlers run on
+whichever thread published, and a chain a presenter starts from a Qt slot runs
+entirely on the GUI thread without a worker. ``EventBroker.publish`` is the
+boundary for those: it catches any exception a subscriber raises and publishes it
+as a ``ReportErrorEvent``, unchanged if it is a ``TaviError`` and wrapped in a
+``NonRecoverableError`` otherwise. Unlike the ``Worker``, it keeps a ``TaviError``
+subtype's identity, so per-type handlers fire for errors raised in event handlers.
+See "Subscriber Exceptions" in :doc:`event_broker`.
+
 Design Guidelines
 -----------------
 
 1. Raise exceptions only in backend logic.
 2. Never perform UI operations inside backend services.
-3. Let Worker normalize and dispatch errors.
+3. Let Worker or EventBroker normalize and dispatch errors; don't catch to report by hand.
 4. Keep exception classes minimal.
 5. Keep handlers focused and deterministic.
 6. Always register new exception types explicitly.

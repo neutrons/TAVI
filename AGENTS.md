@@ -67,6 +67,11 @@ announces its result with a `Sync*Event`:
   6) — a handler publishing another event nests one level deeper. Read
   `docs/source/guides/event_broker.rst` before adding a new link in an
   existing chain; it's easy to blow the depth budget.
+- A subscriber's exception never propagates out of `publish`: the broker
+  catches it, reports it as a `ReportErrorEvent`, and runs the remaining
+  subscribers. Chains started from a Qt slot never touch a `Worker`, and
+  PyQt aborts on an exception escaping a slot. In tests, assert on a
+  registered `ReportErrorEvent` rather than `pytest.raises` around `publish`.
 - **Presenters hold uuids, not domain objects.** A presenter may cache a
   `list[UUID]` between events, but never a live `Plot`/`Scan`/`RawScan`. Data
   a presenter needs to render travels *inside* the event that triggers it.

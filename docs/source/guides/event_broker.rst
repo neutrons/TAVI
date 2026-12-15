@@ -68,6 +68,45 @@ Event Dispatch Semantics
 - **Dispatch is type-based**: only subscribers registered for the exact event class
   (``type(event)``) are invoked.
 - **Event instances are copied**: each subscriber receives an isolated event object.
+- **A subscriber's exception never reaches the publisher**: see below.
+
+Subscriber Exceptions
+---------------------
+
+Dispatch is synchronous, so without a guard an exception raised by any subscriber,
+at any depth, would unwind through every ``publish`` above it and out of whatever
+started the chain. When that is a presenter reacting to the user - a tree
+selection, a dropdown, a checkbox - it is a Qt slot on the GUI thread, and PyQt5
+aborts the whole process on an exception escaping a slot. Such chains never pass
+through a ``Worker``, so the broker is the only boundary they cross.
+
+``publish`` therefore catches every ``Exception`` a subscriber raises and:
+
+- logs it with its traceback;
+- publishes a ``ReportErrorEvent`` for the ``RecoveryService`` - the exception
+  itself if it is already a ``TaviError`` (so its type still selects its
+  handler), otherwise a ``NonRecoverableError`` carrying its message and
+  traceback;
+- carries on with the remaining subscribers, which are independent of the one
+  that failed;
+- returns normally to the publisher.
+
+The report is published at the failing ``publish``'s own depth, after the
+subscriber's level is released, so it never trips the recursion guard. A failure
+nested deep in a chain is reported once, by the ``publish`` closest to it, and
+the handlers above it run to completion. A subscriber that fails while handling
+``ReportErrorEvent`` itself is only logged: reporting it would loop.
+
+A handler that must stop its own chain on bad input should still raise - the
+broker turns that into the error dialog - rather than returning silently.
+
+.. note::
+
+   In tests, an ``assert`` inside a subscriber would be swallowed the same way.
+   ``tests/conftest.py`` has an autouse fixture that fails the test if the
+   broker swallowed an ``AssertionError``. To test that a handler raises,
+   register ``ReportErrorEvent`` and assert on what was reported instead of
+   using ``pytest.raises`` around ``publish``.
 
 Recursion Guard
 ---------------
@@ -80,7 +119,12 @@ If the maximum depth is exceeded, ``publish`` raises:
 
 .. code-block:: text
 
-   RuntimeError: Event recursive depth of 5 has been exceeded.
+   RuntimeError: Event recursive depth of 6 has been exceeded.
+
+That ``publish`` is called from a subscriber one level up, so the error is
+caught and reported there like any other subscriber exception (see
+`Subscriber Exceptions`_); only a ``publish`` made outside any subscriber can
+raise it to its caller.
 
 This protects against patterns like:
 
