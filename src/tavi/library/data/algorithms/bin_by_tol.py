@@ -148,6 +148,10 @@ class ToleranceRebinOps(ProcessOps):
         binned: dict[str, list[float]] = {name: [] for name in (*appended_data, ERROR_COLUMN)}
         for rows in self._rows_by_bin(x_values):
             weights = math.fsum(norm_values[row] for row in rows)
+            # a zero, negative or NaN norm leaves no intensity to report; written as a negation
+            # so NaN, which fails every comparison, is skipped too.
+            if not weights > 0:
+                continue
             for name, values in appended_data.items():
                 if name == x_name:
                     continue
