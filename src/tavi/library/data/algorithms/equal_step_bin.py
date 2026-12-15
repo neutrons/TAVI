@@ -158,10 +158,15 @@ class EqualStepRebinOps(ProcessOps):
 
         order = sorted(rows_by_bin)
         binned: dict[str, list[float]] = {name: [] for name in (*appended_data, ERROR_COLUMN)}
+        kept: list[int] = []
         # looping per bin, so the bin's total norm is weighed once and shared by every column
         for index in order:
             rows = rows_by_bin[index]
             weights = math.fsum(norm_values[row] for row in rows)
+            # nothing was counted, so the bin has no intensity to report and would divide by zero.
+            if weights == 0:
+                continue
+            kept.append(index)
             for name, values in appended_data.items():
                 if name == x_name:
                     continue
@@ -179,7 +184,7 @@ class EqualStepRebinOps(ProcessOps):
                     binned[name].append(math.fsum(norm_values[row] * values[row] for row in rows) / weights)
 
         # bin centres rather than binned means, computed per bin so nothing accumulates.
-        binned[x_name] = [first_centre + index * self.step for index in order]
+        binned[x_name] = [first_centre + index * self.step for index in kept]
         return binned
 
     def _bins_from_edges(self, x_values: list[float]) -> tuple[float, dict[int, list[int]]]:

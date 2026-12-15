@@ -497,12 +497,15 @@ def test_rebin_absorbs_a_zero_norm_point_that_shares_its_bin():
     assert rebinned.data.monitor == pytest.approx([1000.0])
 
 
-def test_rebin_raises_on_a_bin_counted_against_nothing_at_all():
-    """A bin with no counting behind it has no per-monitor value to report."""
+def test_rebin_skips_a_bin_counted_against_nothing_at_all():
+    """A bin with no counting behind it has no per-monitor value to report, so it is dropped."""
     scan = make_countable_scan(data={"qh": [1.0, 5.0], "detector": [100.0, 121.0], "monitor": [1000.0, 0.0]})
 
-    with pytest.raises(ZeroDivisionError):
-        make_equal_step_rebin(scan).exec()
+    binned = make_equal_step_rebin(scan).exec().data.data
+
+    assert binned["qh"] == pytest.approx([1.0])
+    assert binned["detector"] == pytest.approx([100.0 / 1000.0])
+    assert binned["monitor"] == pytest.approx([1000.0])
 
 
 def test_rebin_raises_on_an_already_processed_origin():
@@ -666,12 +669,15 @@ def test_bin_by_tol_raises_on_an_x_that_belongs_to_no_bin(x_value):
         rebin._bin_by_tol({"qh": [1.0, x_value], "detector": [100.0, 100.0], "monitor": [1000.0, 1000.0]})
 
 
-def test_bin_by_tol_raises_on_a_merge_counted_against_nothing_at_all():
-    """Unlike an equal-step bin, tol leaves the zero-norm point alone in a merge of its own."""
+def test_bin_by_tol_skips_a_merge_counted_against_nothing_at_all():
+    """A zero-norm point alone in a merge of its own has nothing to report, so the merge is dropped."""
     rebin = make_tolerance_rebin(make_countable_scan())
 
-    with pytest.raises(ZeroDivisionError):
-        rebin._bin_by_tol({"qh": [1.0, 1.1], "detector": [100.0, 100.0], "monitor": [1000.0, 0.0]})
+    binned = rebin._bin_by_tol({"qh": [1.0, 1.1], "detector": [100.0, 100.0], "monitor": [1000.0, 0.0]})
+
+    assert binned["qh"] == pytest.approx([1.0])
+    assert binned["detector"] == pytest.approx([100.0 / 1000.0])
+    assert len(binned["error"]) == 1
 
 
 def test_bin_by_tol_absorbs_a_zero_norm_point_that_shares_its_merge():
