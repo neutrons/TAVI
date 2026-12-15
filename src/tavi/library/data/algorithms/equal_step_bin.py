@@ -163,8 +163,9 @@ class EqualStepRebinOps(ProcessOps):
         for index in order:
             rows = rows_by_bin[index]
             weights = math.fsum(norm_values[row] for row in rows)
-            # nothing was counted, so the bin has no intensity to report and would divide by zero.
-            if weights == 0:
+            # a zero, negative or NaN norm leaves no intensity to report; written as a negation
+            # so NaN, which fails every comparison, is skipped too.
+            if not weights > 0:
                 continue
             kept.append(index)
             for name, values in appended_data.items():
