@@ -7,7 +7,7 @@ from tavi.backend.model.plot_resolver import channel_pairs, fit_series_by_source
 from tavi.library.data.enum.preset_type import PresetType
 from tavi.library.data.model_response import ModelResponse, ResponseCode
 from tavi.library.data.plot import Plot, PlotFields, PlotSeries
-from tavi.library.data.scan import UUID, ProcessedScan, RawScan, Scan, metadata_label
+from tavi.library.data.scan import UUID, ProcessedScan, RawScan, Scan
 from tavi.meta.event.event_broker import EventBroker
 from tavi.meta.event.type.exception_event import ReportErrorEvent
 from tavi.meta.event.type.model_event import RemoveProcessedScanEvent, RemoveRawScanEvent
