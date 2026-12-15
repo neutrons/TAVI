@@ -23,6 +23,7 @@ Contents
 
    theory
    gui
+   glossary
    installation
    design/index
    guides/index

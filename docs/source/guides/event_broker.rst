@@ -171,6 +171,8 @@ Three nested sets describe what the user is working with:
 through UI interaction, so presenters publish the requests, and ``PlotModel``
 syncs the result back out.
 
+.. _event_lexicon:
+
 Event lexicon
 ~~~~~~~~~~~~~
 
