@@ -20,9 +20,9 @@ from tavi.meta.exception.nonrecoverable.project_file_error import ProjectFileErr
 #: The extension of a TAVI project file.
 NXSTAS_SUFFIX = ".nxstas"
 #: The project file layout this TAVI writes; a file of a later version is refused rather than misread.
-FORMAT_VERSION = 1
-#: The value of the root ``tavi_format`` attribute that marks an HDF5 file as a TAVI project.
-FORMAT_NAME = "nxstas"
+FILE_VERSION = 1
+#: The value of the root ``tavi_file`` attribute that marks an HDF5 file as a TAVI project.
+TAVI_FILE = "nxstas"
 #: The root entry holding the stores that only point at scans; every other root entry is a scan.
 PROJECT_ENTRY = "tavi_project"
 #: The stores saved under ``PROJECT_ENTRY``, in the order they are written.
@@ -170,8 +170,8 @@ class TaviData(BaseModel):
         # Imported here: the tavi package initializes the library, this module included, before it sets __version__.
         from tavi import __version__
 
-        root.attrs["tavi_format"] = FORMAT_NAME
-        root.attrs["tavi_format_version"] = FORMAT_VERSION
+        root.attrs["tavi_file"] = TAVI_FILE
+        root.attrs["tavi_file_version"] = FILE_VERSION
         root.attrs["creator"] = "TAVI"
         root.attrs["creator_version"] = __version__
         root.attrs["file_name"] = path.name
@@ -203,14 +203,14 @@ class TaviData(BaseModel):
         except OSError as error:
             raise ProjectFileError(f"Cannot open {str(path)!r} as a TAVI project: {error}") from error
         with root:
-            file_format = root.attrs.get("tavi_format")
-            if file_format != FORMAT_NAME:
-                raise ProjectFileError(f"{str(path)!r} is an HDF5 file but not a TAVI project ({FORMAT_NAME}).")
-            version = int(root.attrs.get("tavi_format_version", 0))
-            if version > FORMAT_VERSION:
+            tavi_file = root.attrs.get("tavi_file")
+            if tavi_file != TAVI_FILE:
+                raise ProjectFileError(f"{str(path)!r} is an HDF5 file but not a TAVI project ({TAVI_FILE}).")
+            version = int(root.attrs.get("tavi_file_version", 0))
+            if version > FILE_VERSION:
                 raise ProjectFileError(
-                    f"{str(path)!r} was saved as project format {version} by a newer TAVI; "
-                    f"this TAVI reads up to format {FORMAT_VERSION}."
+                    f"{str(path)!r} was saved as project file version {version} by a newer TAVI; "
+                    f"this TAVI reads up to file version {FILE_VERSION}."
                 )
             return cls._read_nexus(root)
 

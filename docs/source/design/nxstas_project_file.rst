@@ -90,7 +90,7 @@ File layout
 
 .. code-block:: text
 
-   /                          tavi_format="nxstas", tavi_format_version=1, creator="TAVI",
+   /                          tavi_file="nxstas", tavi_file_version=1, creator="TAVI",
    |                          creator_version, file_name, file_time, HDF5_Version, h5py_version,
    |                          default=<first scan>
    +-- <scan uuid>/           NXentry, tavi_store="raw_scans" | "processed_scans", uuid,
@@ -178,12 +178,12 @@ Versioned
    ``load_nexus`` raises ``ProjectFileError`` in these cases:
 
    - the file cannot be opened as HDF5;
-   - the file lacks ``tavi_format="nxstas"``;
-   - the file was written with a ``tavi_format_version`` newer than this TAVI
+   - the file lacks ``tavi_file="nxstas"``;
+   - the file was written with a ``tavi_file_version`` newer than this TAVI
      reads;
    - an item fails to validate. The error names that item's path in the file.
 
-   A future change to the layout bumps ``FORMAT_VERSION``.
+   A future change to the layout bumps ``FILE_VERSION``.
 
 Not yet
 -------

@@ -7,7 +7,7 @@ from test_plot_fit_filter_nexus import make_filter, make_fit_entry, make_fit_sum
 from test_scan_nexus import make_histogram, make_metadata, make_processed_scan, make_raw_scan
 
 from tavi.library.data.scan import HistogramData, ProcessedScan, RawScan
-from tavi.library.data.tavi_data import FORMAT_VERSION, PROJECT_ENTRY, TaviData
+from tavi.library.data.tavi_data import FILE_VERSION, PROJECT_ENTRY, TaviData
 from tavi.meta.exception.nonrecoverable.project_file_error import ProjectFileError
 
 
@@ -66,8 +66,8 @@ def test_file_is_a_tavi_nexus_file(tmp_path):
     project.save_nexus(path)
 
     with h5py.File(path, "r") as root:
-        assert root.attrs["tavi_format"] == "nxstas"
-        assert root.attrs["tavi_format_version"] == FORMAT_VERSION
+        assert root.attrs["tavi_file"] == "nxstas"
+        assert root.attrs["tavi_file_version"] == FILE_VERSION
         assert root.attrs["creator"] == "TAVI"
         assert root.attrs["file_name"] == "project.nxstas"
         assert root.attrs["default"] == "scan-b"
@@ -143,7 +143,7 @@ def test_loading_a_project_from_a_newer_tavi_raises_a_project_file_error(tmp_pat
     path = tmp_path / "future.nxstas"
     TaviData().save_nexus(path)
     with h5py.File(path, "a") as root:
-        root.attrs["tavi_format_version"] = FORMAT_VERSION + 1
+        root.attrs["tavi_file_version"] = FILE_VERSION + 1
 
     with pytest.raises(ProjectFileError, match="newer TAVI"):
         TaviData.load_nexus(path)
