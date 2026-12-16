@@ -84,9 +84,9 @@ def make_histogram() -> HistogramData:
 
 @pytest.fixture
 def entry():
-    """An empty NXentry in an in-memory file, as ``TaviData.save_nexus`` hands each scan."""
+    """An empty group in an in-memory file, as ``TaviData.save_nexus`` hands each scan."""
     with h5py.File("in-memory", "w", driver="core", backing_store=False, track_order=True) as root:
-        yield make_group(root, "entry", "NXentry")
+        yield make_group(root, "entry")
 
 
 def assert_metadata_equal(restored: ScanMetadata, original: ScanMetadata) -> None:
@@ -109,6 +109,7 @@ def test_scan_data_round_trips_in_column_order(entry):
 
     data.to_nexus(entry)
 
+    assert entry.attrs["NX_class"] == "NXdata"
     restored = ScanData.from_nexus(entry)
     assert restored == data
     assert list(restored.data) == ["zeta", "Pt.", "alpha"]
@@ -119,6 +120,7 @@ def test_scan_metadata_round_trips_each_value_as_its_type(entry):
 
     metadata.to_nexus(entry)
 
+    assert entry.attrs["NX_class"] == "NXcollection"
     assert_metadata_equal(ScanMetadata.from_nexus(entry), metadata)
 
 
@@ -141,6 +143,7 @@ def test_raw_scan_round_trips(entry):
 def test_raw_scan_is_plottable_by_a_nexus_viewer(entry):
     make_raw_scan().to_nexus(entry)
 
+    assert entry.attrs["NX_class"] == "NXentry"
     assert entry.attrs["default"] == "data"
     assert entry["title"].asstr()[()] == "scan0001"
     assert entry["data"].attrs["NX_class"] == "NXdata"

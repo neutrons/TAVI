@@ -54,7 +54,8 @@ class ScanData(BaseModel):
         return sorted(set(super().__dir__()) | set(self.data))
 
     def to_nexus(self, group: "h5py.Group") -> None:
-        """Write each column as a float64 dataset of ``group``, in column order."""
+        """Make ``group`` an NXdata holding each column as a float64 dataset, in column order."""
+        group.attrs["NX_class"] = "NXdata"
         write_columns(group, self.data)
 
     @classmethod
@@ -98,7 +99,8 @@ class ScanMetadata(BaseModel):
         }
 
     def to_nexus(self, group: "h5py.Group") -> None:
-        """Write each field as its own dataset of ``group``, and the categories as a JSON attribute."""
+        """Make ``group`` an NXcollection of one dataset per field, with the categories as a JSON attribute."""
+        group.attrs["NX_class"] = "NXcollection"
         group.attrs["categories"] = json.dumps(self.categories)
         for key, value in self.data.items():
             write_value(group, escape_name(key), value)
@@ -180,16 +182,17 @@ class Scan:
 
     def to_nexus(self, group: "h5py.Group") -> None:
         """
-        Write this scan into ``group``, the NXentry the caller created for it.
+        Write this scan into ``group``, an empty group the caller created for it, as an NXentry.
 
         The columns go in an NXdata whose signal and axes are the scan's default axes, so a NeXus
         viewer plots the scan as TAVI does; the TAVI-only fields go in alongside as JSON.
         """
+        group.attrs["NX_class"] = "NXentry"
         group.attrs["uuid"] = str(self.uuid)
         group.attrs["default"] = "data"
         group.create_dataset("title", data=self.tavimeta.friendly_name)
 
-        data = make_group(group, "data", "NXdata")
+        data = make_group(group, "data")
         self.data.to_nexus(data)
         # NXdata names its signal and axes by dataset, so only columns the scan really has are named.
         x_name, y_name = self.tavimeta.default_axis
@@ -198,9 +201,9 @@ class Scan:
         if x_name in self.data.data:
             data.attrs["axes"] = escape_name(x_name)
 
-        self.metadata.to_nexus(make_group(group, "metadata", "NXcollection"))
+        self.metadata.to_nexus(make_group(group, "metadata"))
 
-        tavi = make_group(group, "tavi", "NXcollection")
+        tavi = make_group(group, "tavi", NX_class="NXcollection")
         write_json(tavi, "tavimeta", self.tavimeta)
         write_json(tavi, "prov", self.prov)
 
@@ -329,7 +332,7 @@ class HistogramData(ProcessedScan):
         histogram = make_group(
             group,
             "histogram",
-            "NXdata",
+            NX_class="NXdata",
             signal="intensity",
             axes=["x_centers", "y_centers"],
             x_centers_indices=0,

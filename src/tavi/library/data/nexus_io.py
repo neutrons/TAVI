@@ -44,15 +44,17 @@ def unescape_name(name: str) -> str:
     return _UNESCAPE_PATTERN.sub(lambda match: _UNESCAPES[match.group(1)], name)
 
 
-def make_group(parent: "h5py.Group", name: str, nx_class: str, **attrs: Any) -> "h5py.Group":
+def make_group(parent: "h5py.Group", name: str, **attrs: Any) -> "h5py.Group":
     """
-    Create the child group ``name`` of NeXus class ``nx_class``, with ``attrs`` set on it.
+    Create the child group ``name`` of ``parent``, with ``attrs`` set on it.
+
+    A group made for an item is given no ``NX_class``: the item's ``to_nexus`` sets its own. Only a
+    group with no item behind it, such as a store's collection, is given its ``NX_class`` here.
 
     Order is tracked because HDF5 otherwise lists links alphabetically, and both a scan's
     column order and each project store's load order are part of what is saved.
     """
     group = parent.create_group(name, track_order=True)
-    group.attrs["NX_class"] = nx_class
     for key, value in attrs.items():
         group.attrs[key] = value
     return group
@@ -149,6 +151,7 @@ class NexusJsonModel:
 
     def to_nexus(self, group: "h5py.Group") -> None:
         """Write this model into ``group``, an empty group the caller created for it."""
+        group.attrs["NX_class"] = "NXcollection"
         group.attrs["uuid"] = str(self.uuid)  # type: ignore[attr-defined]
         group.attrs["tavi_class"] = type(self).__name__
         write_json(group, self.MODEL_DATASET, self)

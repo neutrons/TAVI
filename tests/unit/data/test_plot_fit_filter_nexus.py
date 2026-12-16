@@ -94,9 +94,9 @@ def make_filter() -> ScanFilter:
 
 @pytest.fixture
 def group():
-    """An empty NXcollection in an in-memory file, as ``TaviData.save_nexus`` hands each item."""
+    """An empty group in an in-memory file, as ``TaviData.save_nexus`` hands each item."""
     with h5py.File("in-memory", "w", driver="core", backing_store=False, track_order=True) as root:
-        yield make_group(root, "item", "NXcollection")
+        yield make_group(root, "item")
 
 
 @pytest.mark.parametrize("make", [make_plot, make_fit_entry, make_fit_summary, make_filter])
@@ -109,11 +109,12 @@ def test_item_round_trips(group, make):
 
 
 @pytest.mark.parametrize("make", [make_plot, make_fit_entry, make_fit_summary, make_filter])
-def test_item_names_its_uuid_and_class(group, make):
+def test_item_names_its_uuid_and_classes(group, make):
     item = make()
 
     item.to_nexus(group)
 
+    assert group.attrs["NX_class"] == "NXcollection"
     assert group.attrs["uuid"] == item.uuid.value
     assert group.attrs["tavi_class"] == type(item).__name__
 

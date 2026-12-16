@@ -27,9 +27,15 @@ reads its own group:
    @classmethod
    def from_nexus(cls, group: h5py.Group) -> Self: ...
 
-The caller creates the item's group, names it and sets its ``NX_class``. The
-item fills that group in. This keeps every component ignorant of where it sits
-in the file.
+The caller creates an empty group for the item, chooses its name and passes it
+in. The item sets the group's ``NX_class`` and writes its contents. For
+example, ``TaviData`` creates ``/<scan uuid>`` and passes it to the scan, which
+makes it an ``NXentry``. The scan in turn creates ``data`` and passes it to its
+``ScanData``, which makes it an ``NXdata``. Each component therefore decides
+what it is, but not where it sits in the file.
+
+A group with no item behind it, such as ``tavi_project`` or a scan's ``tavi``,
+gets its ``NX_class`` from the code that creates it.
 
 ``TaviData.save_nexus`` is the master save. It opens the file, writes the root
 attributes, creates one group per item and calls that item's ``to_nexus``.
@@ -43,15 +49,17 @@ class each group names.
    * - Component
      - Writes into its group
    * - ``ScanData``
-     - One float64 dataset per column, in column order.
+     - ``NX_class="NXdata"``, and one float64 dataset per column, in column order.
    * - ``ScanMetadata``
-     - One dataset per field (see *Metadata values* under `Key decisions`_), plus a ``categories``
+     - ``NX_class="NXcollection"``, and one dataset per field (see
+       *Metadata values* under `Key decisions`_), plus a ``categories``
        attribute holding JSON.
    * - ``Scan`` (``RawScan``)
-     - A ``uuid`` attribute and a ``title`` dataset (the friendly name).
-       A ``data`` NXdata filled by ``ScanData``, with ``signal`` and ``axes``
+     - ``NX_class="NXentry"``, a ``uuid`` attribute and a ``title``
+       dataset (the friendly name).
+       A ``data`` group filled by ``ScanData``, with ``signal`` and ``axes``
        taken from ``tavimeta.default_axis``.
-       A ``metadata`` NXcollection filled by ``ScanMetadata``.
+       A ``metadata`` group filled by ``ScanMetadata``.
        A ``tavi`` NXcollection holding ``tavimeta`` and ``prov`` as JSON.
    * - ``ProcessedScan``
      - All of ``Scan``'s, plus a ``dimension`` attribute and ``tavi/recipe``
@@ -63,8 +71,9 @@ class each group names.
        ``counts`` and ``norm_sums`` are stored alongside. This NXdata is the
        entry's ``default``.
    * - ``Plot``, ``FitEntry``, ``FitSummary``, ``ScanFilter``
-     - ``uuid`` and ``tavi_class`` attributes, and the whole model as one JSON
-       ``model`` dataset (via the ``NexusJsonModel`` mixin).
+     - ``NX_class="NXcollection"``, ``uuid`` and ``tavi_class``
+       attributes, and the whole model as one JSON ``model`` dataset (via the
+       ``NexusJsonModel`` mixin).
 
 ``from_nexus`` gathers a plain field dict and ends with
 ``cls.model_validate``, so every pydantic check runs on load just as it does
@@ -106,10 +115,10 @@ File layout
        Caller->>TaviData: save_nexus(path)
        TaviData->>TaviData: open path.tmp, write root attributes
        loop each raw scan, then each processed scan
-           TaviData->>Scan: to_nexus(new NXentry)
+           TaviData->>Scan: to_nexus(new empty group)
        end
        loop plots, fits, filters
-           TaviData->>Item: to_nexus(new NXcollection)
+           TaviData->>Item: to_nexus(new empty group)
        end
        TaviData->>TaviData: os.replace(path.tmp, path)
 

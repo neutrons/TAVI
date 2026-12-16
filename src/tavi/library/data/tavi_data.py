@@ -185,15 +185,15 @@ class TaviData(BaseModel):
         )
         for store, scans in stores:
             for uuid, scan in scans.items():
-                scan.to_nexus(make_group(root, escape_name(str(uuid)), "NXentry", tavi_store=store))
+                scan.to_nexus(make_group(root, escape_name(str(uuid)), tavi_store=store))
         if self.raw_scans or self.processed_scans:
             root.attrs["default"] = escape_name(str(next(iter({**self.raw_scans, **self.processed_scans}))))
 
-        project = make_group(root, PROJECT_ENTRY, "NXentry", tavi_store="project")
+        project = make_group(root, PROJECT_ENTRY, NX_class="NXentry", tavi_store="project")
         for store in PROJECT_STORES:
-            collection = make_group(project, store, "NXcollection")
+            collection = make_group(project, store, NX_class="NXcollection")
             for uuid, item in getattr(self, store).items():
-                item.to_nexus(make_group(collection, escape_name(str(uuid)), "NXcollection"))
+                item.to_nexus(make_group(collection, escape_name(str(uuid))))
 
     @classmethod
     def load_nexus(cls, path: str | os.PathLike) -> Self:

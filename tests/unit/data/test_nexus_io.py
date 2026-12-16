@@ -97,12 +97,13 @@ def test_columns_keep_their_order_and_awkward_names():
     assert list(restored) == list(columns)
 
 
-def test_make_group_tags_the_nexus_class_sets_attrs_and_tracks_order():
+def test_make_group_sets_attrs_and_tracks_order():
     with make_file() as root:
-        parent = make_group(root, "entry", "NXentry", tavi_store="raw_scans")
+        parent = make_group(root, "entry", NX_class="NXentry", tavi_store="raw_scans")
         for name in ("c", "a", "b"):
-            make_group(parent, name, "NXcollection")
+            make_group(parent, name)
 
         assert parent.attrs["NX_class"] == "NXentry"
         assert parent.attrs["tavi_store"] == "raw_scans"
+        assert "NX_class" not in parent["a"].attrs
         assert list(parent) == ["c", "a", "b"]

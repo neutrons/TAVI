@@ -77,6 +77,21 @@ def test_file_is_a_tavi_nexus_file(tmp_path):
         assert list(root[PROJECT_ENTRY]) == ["plots", "fits", "filters"]
 
 
+def test_every_group_in_the_file_has_a_nexus_class(tmp_path):
+    path = tmp_path / "project.nxstas"
+    make_project().save_nexus(path)
+    unclassed = []
+
+    def collect(name, item):
+        if isinstance(item, h5py.Group) and "NX_class" not in item.attrs:
+            unclassed.append(name)
+
+    with h5py.File(path, "r") as root:
+        root.visititems(collect)
+
+    assert unclassed == []
+
+
 def test_saving_over_a_project_replaces_it(tmp_path):
     path = tmp_path / "project.nxstas"
     make_project().save_nexus(path)
