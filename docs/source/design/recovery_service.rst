@@ -42,7 +42,9 @@ Components:
 - ``RecoverableError`` - Requires additional system workflow
 - ``NonRecoverableError`` - Stops the current workflow
 - ``ReportErrorEvent`` - Event wrapper for exceptions (field: ``error``)
-- ``Worker`` - Thread boundary; captures every backend exception and publishes it
+- ``Worker`` - Thread boundary; captures every exception a proxied model call raises and publishes it
+- ``EventBroker`` - Dispatch boundary; captures every exception an event subscriber raises and
+  publishes it, so a chain started from a Qt slot on the GUI thread cannot abort the app
 - ``RecoveryService`` - Central exception router
 - ``ErrorPresenter`` - Frontend error orchestration
 - ``ErrorView`` - Marshals the handler back onto the GUI thread via a Qt signal
@@ -50,7 +52,7 @@ Components:
 
 Flow:
 
-Exception → ``Worker`` → ``ReportErrorEvent`` → ``RecoveryService`` → handler → ``ErrorPresenter`` → ``ErrorView`` → ``TaviMessageBox``
+Exception → ``Worker`` or ``EventBroker`` → ``ReportErrorEvent`` → ``RecoveryService`` → handler → ``ErrorPresenter`` → ``ErrorView`` → ``TaviMessageBox``
 
 Exception Hierarchy
 -------------------

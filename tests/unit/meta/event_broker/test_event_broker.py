@@ -2,6 +2,8 @@
 
 from tavi.meta.event.event_broker import EventBroker
 from tavi.meta.event.event_interface import Event
+from tavi.meta.event.type.exception_event import ReportErrorEvent
+from tavi.meta.exception.nonrecoverable.base import NonRecoverableError
 
 import pytest
 import unittest
@@ -54,9 +56,17 @@ class TestEventBroker(unittest.TestCase):
             self.event_broker.publish(DummyEvent())
             
         self.event_broker.register(DummyEvent, recurrent_method)
-        
-        with pytest.raises(RuntimeError, match=f"Event recursive depth of {self.event_broker.call_depth_max} has been exceeded."):
-            self.event_broker.publish(DummyEvent())
+        reported = []
+        self.event_broker.register(ReportErrorEvent, reported.append)
+
+        self.event_broker.publish(DummyEvent())
+
+        # The innermost publish refuses; the subscriber that called it is reported, once.
+        assert len(reported) == 1
+        assert f"Event recursive depth of {self.event_broker.call_depth_max} has been exceeded." in str(
+            reported[0].error
+        )
+        assert self.event_broker.call_depth == 0
 
     def test_call_depth_does_not_leak_when_subscriber_raises(self):
         """A subscriber exception must not permanently inflate call_depth (it's a Singleton with no reset)."""
@@ -66,8 +76,7 @@ class TestEventBroker(unittest.TestCase):
 
         self.event_broker.register(DummyEvent, raises)
 
-        with pytest.raises(ValueError, match="boom"):
-            self.event_broker.publish(DummyEvent())
+        self.event_broker.publish(DummyEvent())
 
         assert self.event_broker.call_depth == 0
 
@@ -115,3 +124,88 @@ class TestEventBroker(unittest.TestCase):
         
         self.event_broker.publish(SmartyEvent())
         assert method3_called, "Failed to call subscriber 3"
+
+def make_raising_subscriber(error: Exception):
+    def raises(_):
+        raise error
+
+    return raises
+
+
+def test_subscriber_exception_is_reported_not_raised():
+    """A subscriber that raises must not unwind into the publisher - on the GUI thread that aborts the app."""
+    broker = EventBroker()
+    broker.register(DummyEvent, make_raising_subscriber(ZeroDivisionError("float division by zero")))
+    reported = []
+    broker.register(ReportErrorEvent, reported.append)
+
+    broker.publish(DummyEvent())
+
+    assert len(reported) == 1
+    assert type(reported[0].error) is NonRecoverableError
+    assert str(reported[0].error) == "float division by zero"
+    assert "ZeroDivisionError" in reported[0].error.stack_trace
+
+
+def test_subscribers_after_a_raising_one_still_run():
+    broker = EventBroker()
+    called = []
+    broker.register(DummyEvent, make_raising_subscriber(ValueError("boom")))
+    broker.register(DummyEvent, called.append)
+
+    broker.publish(DummyEvent())
+
+    assert len(called) == 1
+
+
+def test_a_raised_tavi_error_is_reported_as_itself():
+    """A TaviError subtype keeps its type, so the RecoveryService can route it to its own handler."""
+
+    class CustomError(NonRecoverableError):
+        pass
+
+    broker = EventBroker()
+    broker.register(DummyEvent, make_raising_subscriber(CustomError("custom", "trace")))
+    reported = []
+    broker.register(ReportErrorEvent, reported.append)
+
+    broker.publish(DummyEvent())
+
+    assert type(reported[0].error) is CustomError
+
+
+def test_a_nested_failure_is_reported_once_and_the_outer_chain_completes():
+    broker = EventBroker()
+    outer_finished = []
+
+    def outer(_):
+        broker.publish(SmartyEvent())
+        outer_finished.append(True)
+
+    broker.register(DummyEvent, outer)
+    broker.register(SmartyEvent, make_raising_subscriber(ValueError("inner")))
+    reported = []
+    broker.register(ReportErrorEvent, reported.append)
+
+    broker.publish(DummyEvent())
+
+    assert [str(r.error) for r in reported] == ["inner"]
+    assert outer_finished == [True]
+
+
+def test_a_failing_error_handler_is_logged_not_reported_again():
+    """Reporting the error path's own failure through itself would loop."""
+    broker = EventBroker()
+    error_handler_calls = []
+
+    def failing_error_handler(event):
+        error_handler_calls.append(event)
+        raise RuntimeError("no handler")
+
+    broker.register(DummyEvent, make_raising_subscriber(ValueError("boom")))
+    broker.register(ReportErrorEvent, failing_error_handler)
+
+    broker.publish(DummyEvent())
+
+    assert len(error_handler_calls) == 1
+    assert broker.call_depth == 0

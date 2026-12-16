@@ -38,6 +38,7 @@ from tavi.library.data.scan import (
     TaviMetadata,
 )
 from tavi.meta.event.event_broker import EventBroker
+from tavi.meta.event.type.exception_event import ReportErrorEvent
 from tavi.meta.event.type.model_event import (
     AddFitEvent,
     AddPlotEvent,
@@ -577,8 +578,13 @@ def test_handle_focus_event_unmatched_uuid_raises(model):
     unresolvable one means tree/TaviData are out of sync, and must surface loudly, not be
     silently dropped.
     """
-    with pytest.raises(KeyError):
-        EventBroker().publish(FocusEvent(ids=[UUID(value="not-persisted")]))
+    reported = []
+    EventBroker().register(ReportErrorEvent, reported.append)
+
+    EventBroker().publish(FocusEvent(ids=[UUID(value="not-persisted")]))
+
+    assert len(reported) == 1
+    assert "KeyError" in reported[0].error.stack_trace
 
 
 def test_handle_focus_event_plot_publishes_scans_referenced_by_its_series(model):

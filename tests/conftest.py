@@ -24,6 +24,25 @@ def _reset_Singletons(request):
         reset_Singletons()
     yield
 
+@pytest.fixture(autouse=True)
+def _fail_on_assertion_swallowed_by_event_broker(monkeypatch):
+    """The broker reports a subscriber's exception instead of raising it, which would hide an assert in a test's subscriber."""
+    from tavi.meta.event.event_broker import EventBroker
+
+    swallowed = []
+    report = EventBroker._report_subscriber_error
+
+    def record(self, event, subscriber, error, stack_trace):
+        if isinstance(error, AssertionError):
+            swallowed.append(stack_trace)
+        report(self, event, subscriber, error, stack_trace)
+
+    monkeypatch.setattr(EventBroker, "_report_subscriber_error", record)
+    yield
+    if swallowed:
+        pytest.fail("An assertion failed inside an event subscriber:\n" + "\n".join(swallowed))
+
+
 @pytest.fixture(scope="class", autouse=True)
 def _reset_class_scope_Singletons(request):
     if not "integration" in request.keywords:
