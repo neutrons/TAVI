@@ -6,8 +6,8 @@ from typing import Any, List, Optional, Tuple
 import numpy as np
 
 from tavi.library.experiment.experiment import Experiment
-from tavi.library.experiment.peak import DataPoint
-from tavi.library.experiment.utilities import update_dimension_names
+from tavi.library.experiment.peak import DataPoint, MotorAngles
+from tavi.library.experiment.utilities import SE2K, update_dimension_names
 from tavi.library.fit import FitPackage, ModelName
 from tavi.library.geometry.sample import Sample
 from tavi.library.Instrument.instrument import Instrument
@@ -379,3 +379,19 @@ class TAS:
                 ylabel = combo_dimensions[ellipse_axes[1]]
 
         PlotResolution.plot_resolution_ellipse(ellipses, xlabel=xlabel, ylabel=ylabel, save_figure=save_figure)
+
+    def br(self, hkl: tuple[float, float, float], ei: float, ef: float) -> MotorAngles:
+        """Return motor angles in degrees for hkl, like SPICE's "br" but also for inelastic scattering."""
+        ol, goni = self.sample.ol, self.instrument.goni
+        q_norm = ol.q_norm_from_hkl(hkl)
+        # get_two_theta and get_psi return unsigned radians; psi has the opposite sign of s2
+        two_theta = self.experiment.get_two_theta(q_norm, ei, ef) * goni.sense
+
+        if goni.type == "Y,Z,Y,bisect":
+            psi = -self.experiment.get_psi(q_norm, ei, ef) * goni.sense
+            q_vec = ol.UB @ np.array(hkl)
+            return goni.four_circle_bisect_motor_angles(q_vec, np.degrees(two_theta), np.degrees(psi))
+        else:
+            r_mat = ol.rot_matrix_with_minimal_tilt(hkl, SE2K(ei), SE2K(ef), two_theta)
+            angles = goni.angles_from_r_mat(r_mat)
+            return MotorAngles(angles_dict={"two_theta": np.degrees(two_theta), **angles.angles_dict})

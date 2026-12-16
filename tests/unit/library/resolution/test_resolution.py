@@ -95,3 +95,19 @@ def test_r_matrix_with_minimal_tilt(oriented_lattice):
         r_mat_cal,
         atol=1e-3,
     )
+
+
+@pytest.mark.parametrize(
+    "unset, message",
+    [
+        (("plane_normal",), "^plane_normal must be set"),
+        (("in_plane_ref",), "^in_plane_ref must be set"),
+        (("plane_normal", "in_plane_ref"), "^plane_normal and in_plane_ref must be set"),
+    ],
+)
+def test_r_matrix_with_minimal_tilt_requires_plane(oriented_lattice, unset, message):
+    for name in unset:
+        setattr(oriented_lattice, name, None)
+    k = SE2K(13.505137)
+    with pytest.raises(ValueError, match=message):
+        oriented_lattice.rot_matrix_with_minimal_tilt(hkl=(0, 0, 2), ki=k, kf=k, two_theta=-0.9)
