@@ -1,12 +1,12 @@
 import pytest
 
-from tavi.library.Instrument.instrument import Instrument
+from tavi.library.Instrument.instrument import Instrument, InstrumentCatalog
 from tavi.library.component.collimators import Collimators
 from tavi.library.component.crystal import Crystal
 from tavi.library.component.goniometer import Goniometer
 from tavi.library.experiment.experiment import Experiment
 from tavi.library.experiment.peak import DataPoint, MotorAngles
-from tavi.library.experiment.utilities import mantid_to_spice
+from tavi.library.experiment.utilities import mantid_to_spice, spice_to_mantid
 from tavi.library.geometry.oriented_lattice import OrientedLattice
 from tavi.library.geometry.sample import Sample
 import numpy as np
@@ -308,3 +308,33 @@ def test_tas_ub(component, generate_peaks):
     # plot = PlotResolution(axes_angle=axes_angle)
     # plot.add_ellipse(mat = ellipse)
     # plot.plot()
+
+
+def test_br_four_circle_bisect(component, generate_peaks):
+    """UB from half of the measured HB1A peaks predicts the motor angles of the other half."""
+    sample, instrument, experiment = component
+    tas = TAS(instrument=instrument, sample=sample, experiment=experiment)
+    tas.ub(peaks=generate_peaks[::2], reset_ub=True)
+
+    for peak in generate_peaks[1::2]:
+        calculated = tas.br(peak.hkl, peak.ei, peak.ef).angles_dict
+        for motor, measured in peak.angles.angles_dict.items():
+            # wrap so that -180 and 180 count as the same angle
+            difference = (calculated[motor] - measured + 180) % 360 - 180
+            assert abs(difference) < 0.2, f"{motor} at {peak.hkl}"
+
+
+def test_br_huber_table():
+    """Matches the motor angles measured for the (0, 0, 6) peak on HB3."""
+    ol = OrientedLattice(a=4.938669, b=4.938669, c=13.592861, alpha=90, beta=90, gamma=120)
+    spice_ub = np.array([[-0.144255, -0.072128, -0.057896], [0.184002, 0.092001, -0.045390], [0, -0.202484, 0]])
+    ol.UB = spice_to_mantid(spice_ub, version="old")
+    tas = TAS(Instrument(instrument_catalog=InstrumentCatalog.HB3), Sample(ol), Experiment())
+    ol.plane_normal, ol.in_plane_ref = tas.ub_algorithm.plane_normal_from_two_peaks(
+        (DataPoint(hkl=(0, 0, 6)), DataPoint(hkl=(3, 0, 0)))
+    )
+
+    angles = tas.br((0, 0, 6), ei=14.7002, ef=14.7013).angles_dict
+
+    expected = {"two_theta": 62.750169, "omega": -6.725, "sgl": 0.0, "sgu": 0.0}
+    assert angles == pytest.approx(expected, abs=0.01)

@@ -202,7 +202,7 @@ incoming beam, :math:`Y` up, :math:`X` in plane, right-handed.
 
 Two further methods exist for the four-circle path:
 ``angles_from_r_mat(r_mat)`` inverts the YZX rotation back to
-``(omega, sgl, sgu)``, and ``verify_motor_angles(q_vec, two_theta, psi)``
+``(omega, sgl, sgu)``, and ``four_circle_bisect_motor_angles(q_vec, two_theta, psi)``
 computes bisect-mode motor angles for a target ``Q`` (implemented for
 ``"Y,Z,Y,bisect"`` only; anything else raises
 ``ValueError("Not implemented yet.")``).

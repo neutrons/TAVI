@@ -6,7 +6,6 @@ https://github.com/mantidproject/documents/blob/main/Design/UBMatriximplementati
 Equations listed in the comments refer to the document above.
 """
 
-from logging import raiseExceptions
 from typing import Tuple
 
 import numpy as np
@@ -384,7 +383,15 @@ class OrientedLattice:
         plane_normal = self.plane_normal
         in_plane_ref = self.in_plane_ref
         if plane_normal is None or in_plane_ref is None:
-            raiseExceptions("plane_normal and in_plane_ref must be set.")
+            missing = [
+                name
+                for name, value in (("plane_normal", plane_normal), ("in_plane_ref", in_plane_ref))
+                if value is None
+            ]
+            raise ValueError(
+                f"{' and '.join(missing)} must be set on the OrientedLattice. "
+                "Both can be calculated with UBAlgorithm.plane_normal_from_two_peaks."
+            )
 
         # two_theta = self.experiment.get_two_theta(q_norm, ei, ef) * (self.instrument.goni.sense)
         # with minimal tilt, we are considering scenario described above Eq.114

@@ -118,7 +118,7 @@ class Goniometer:
         angles_dict = dict(omega=np.degrees(omega), sgl=np.degrees(sgl), sgu=np.degrees(sgu))
         return MotorAngles(angles_dict)
 
-    def verify_motor_angles(
+    def four_circle_bisect_motor_angles(
         self,
         q_vec: np.ndarray,
         two_theta: float,
