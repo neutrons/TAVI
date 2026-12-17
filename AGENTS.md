@@ -32,7 +32,7 @@ src/tavi/
   frontend/      # A widget is a view coupled with its presenter: how it looks + how it behaves.
     presenter/   # Mediates between EventBroker and a view. Holds no domain data.
     view/        # How the UI looks. Pure UI — no business logic, no direct model access.
-    widget/      # Reusable PyQt components shared across views.
+    widget/      # Reusable qtpy components shared across views.
   backend/
     model/       # Domain state + event handlers (TaviProjectModel, PlotModel, ...).
   library/

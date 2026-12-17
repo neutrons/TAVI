@@ -109,12 +109,12 @@ See :doc:`/design/taviclasses`, :doc:`/guides/event_broker` and
       read by name, rather than defined in implementation.
 
    Error Recovery
-      How TAVI responds to errors. A recoverable error means TAVI must do more
-      work to reach the user's goal; a non-recoverable error ends the current
+      TAVI error handling and classification. A recoverable error means TAVI can
+      continue operation to reach the user's goal. A non-recoverable error ends the current
       action, and the user starts it again. See :doc:`/design/recovery_service`.
 
    Event
-      A message broadcast to everyone who cares about one concept. Each event
+      A message broadcast to all subscribers of that type of message. Each event
       explicitly expresses a single goal that cannot be expressed as a
       composition of other events. Clearing the focus is a ``ClearFocusEvent``,
       not a focus on nothing, and a new selection is a clear followed by a
@@ -122,19 +122,19 @@ See :doc:`/design/taviclasses`, :doc:`/guides/event_broker` and
       ``VerbNounEvent``, from an :term:`event verb` and an :term:`event noun`.
 
    Event Noun
-      What an event is about: a domain concept, such as a scan, a plot or a
+      The subject of an event: a domain concept, such as a scan, a plot or a
       fit, or a reference to instances of one, such as the :term:`focus` or
       the :term:`stage`. It names the domain, never a widget.
 
    Event Verb
-      What happened to the :term:`event noun`: the kind of change, drawn from a
+      The action operating on the :term:`event noun`: the kind of change, drawn from a
       fixed lexicon. For example, *Focus* and *Stage* add to a set, *Clear*
       empties one, *Sync* states how something stands now, *Save* writes it
       into the project, and *Add* and *Remove* announce that it entered or left
       the project. See :ref:`event_lexicon` for the full list.
 
    Focus
-      A reference to the scans, plots and fits the user is looking at: the
+      A reference to the scans, plots, and fits the user is looking at: the
       items selected in the project tree and the series on the plotter. Focus
       is for looking.
 
@@ -145,14 +145,13 @@ See :doc:`/design/taviclasses`, :doc:`/guides/event_broker` and
       :doc:`/design/frontend/group_fit_flow`.
 
    Lead
-      The first staged series: the one the plotter, the Data File tab and the
+      The first staged series: the one the plotter, the Data File tab, and the
       fitting panel show. There is no separate "active" series; with one series
       staged, it leads.
 
    Library
-      The part of TAVI that holds its domain data, science and data
-      processing, independent of the GUI. Scripts can use it directly; the GUI
-      is one client of it.
+      The core science and data processing behind TAVI.
+      Scripts can use it directly with the GUI being one such user.
 
    Loader
       A plugin that reads one scan file format into raw scans. See
@@ -179,7 +178,7 @@ See :doc:`/design/taviclasses`, :doc:`/guides/event_broker` and
       The part of the :term:`focus` that edits and fits apply to.
 
    State
-      The domain data at the core of TAVI, which everything else reacts to.
+      The domain data at the core of TAVI from which everything else reacts.
       Because every part of the application depends on it, ownership of state
       and controlled access to it are what make the application behave
       predictably. A script that uses the :term:`library` holds its own state.
@@ -188,5 +187,5 @@ See :doc:`/design/taviclasses`, :doc:`/guides/event_broker` and
 
    Widget
       A :term:`view <MVP>` coupled with its presenter: how a piece of the UI
-      looks together with how it behaves. A PyQt widget is the same idea,
+      looks together with how it behaves. A Qt widget is the same idea,
       though it differs in the details.
