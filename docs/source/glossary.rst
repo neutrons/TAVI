@@ -18,10 +18,10 @@ See :doc:`/design/taviclasses`.
    :sorted:
 
    Combination
-      Making one processed :term:`scan` out of several, by appending them and
-      optionally rebinning the result. The result records how it was made, so
-      it can always be reproduced from the scans it came from. A combination
-      makes either a 1D scan or a :term:`histogram`. See
+      Making one processed :term:`scan` by joining several and
+      optionally rebinning the result. The result records input options, so
+      combinations are reproducible from raw scans. A combination
+      makes either a 1D processed scan or a :term:`histogram`. See
       :doc:`/design/process_data`.
 
    Criterion
