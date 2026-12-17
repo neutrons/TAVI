@@ -33,10 +33,10 @@ See :doc:`/design/taviclasses`.
       the project tree lists. See :doc:`/design/frontend/filter_model`.
 
    Fit
-      A model of a background and peaks matched to a scan's data, kept in the
-      :term:`project` with the settings it was run with and the parameters it
-      found. Like a :term:`plot`, it is a collection, with one member per scan;
-      a fit of one scan is the case with one member. See
+      A model of a background and peaks matched to scan data stored in the
+      :term:`project` as input settings and found output parameters.
+      Like a :term:`plot`, it is a collection, with one member per scan wherein
+      a fit of one scan is a collection with one member. See
       :doc:`/design/frontend/fit_data_model`.
 
    Histogram
