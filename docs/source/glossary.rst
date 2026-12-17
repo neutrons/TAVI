@@ -104,10 +104,9 @@ See :doc:`/design/taviclasses`, :doc:`/guides/event_broker` and
    :sorted:
 
    Configuration
-      The application's static settings, including those that depend on the
-      environment it runs in. They are defined once in a central place and
-      read from there by name, rather than written into the code that uses
-      them.
+      The application's static settings, including those that are
+      environment dependent. Settings are defined once in a central place and
+      read by name, rather than defined in implementation.
 
    Error Recovery
       How TAVI responds to errors. A recoverable error means TAVI must do more
