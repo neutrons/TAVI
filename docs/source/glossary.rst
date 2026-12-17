@@ -4,8 +4,8 @@
 Glossary
 ########
 
-Key concepts in TAVI. Each entry says what a term means; the linked pages say
-how it works. Terms are grouped by area and listed alphabetically within each
+Key concepts in TAVI. Each entry provides a brief explanation with links 
+providing further detail. Terms are grouped by area and listed alphabetically within each
 group.
 
 
