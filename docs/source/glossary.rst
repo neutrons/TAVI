@@ -40,11 +40,9 @@ See :doc:`/design/taviclasses`.
       :doc:`/design/frontend/fit_data_model`.
 
    Histogram
-      A 2D processed :term:`scan`: an intensity map over a grid of two axes.
-      Like every other processed scan it comes from a :term:`combination`, but
-      a 1D combined scan is still a series of points along one axis, which can
-      be plotted and fit like the scans it came from. A histogram is instead
-      a grid of bins, each holding the intensity measured there, and is
+      A 2D processed :term:`scan` as an intensity map over a grid of two axes.
+      Produced from a :term:`combination`, a histogram is
+      a grid of bins each holding associated measured intensity
       viewed as a map. See :doc:`/design/histogram`.
 
    Metadata
