@@ -4,7 +4,7 @@
 Glossary
 ########
 
-Key concepts in TAVI. Each entry provides a brief explanation with links 
+Key concepts in TAVI. Each entry provides a brief explanation with links
 providing further detail. Terms are grouped by area and listed alphabetically within each
 group.
 
