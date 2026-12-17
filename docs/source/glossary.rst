@@ -77,9 +77,9 @@ See :doc:`/design/taviclasses`.
 
    Series
       A reference to a subset of a :term:`scan`, such as which of its columns
-      serve as x, y and error, used by operations such as plotting and
-      fitting. A :term:`plot` is composed of series, and the :term:`focus`,
-      the :term:`stage` and a :term:`fit` all work on series.
+      serve as x, y and error for use in operations such as plotting and
+      fitting. A :term:`plot` is composed of series. The :term:`focus`,
+      :term:`stage`, and :term:`fit` all work on series.
 
    TaviMetadata
       The select key-value pairs from a scan's :term:`metadata` that TAVI
