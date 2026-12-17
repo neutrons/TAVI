@@ -68,8 +68,8 @@ See :doc:`/design/taviclasses`.
 
    Scan
       One measurement: its :term:`scan data`, its :term:`metadata`, its
-      :term:`TaviMetadata` and where it came from. A *raw* scan is read from a
-      data file and its measurement is never changed; a *processed* scan is
+      :term:`TaviMetadata`, and provenance. A *raw* scan is read from a
+      data file and data from the file is considered immutable; a *processed* scan is
       made by a :term:`combination`.
 
    Scan Data
