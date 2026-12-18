@@ -29,10 +29,10 @@ in `pyproject.toml`); run them explicitly with `pixi run pytest -m integration`.
 
 ```
 src/tavi/
-  frontend/
+  frontend/      # A widget is a view coupled with its presenter: how it looks + how it behaves.
     presenter/   # Mediates between EventBroker and a view. Holds no domain data.
-    view/        # PyQt widgets. Pure UI — no business logic, no direct model access.
-    widget/      # Reusable widget pieces.
+    view/        # How the UI looks. Pure UI — no business logic, no direct model access.
+    widget/      # Reusable qtpy components shared across views.
   backend/
     model/       # Domain state + event handlers (TaviProjectModel, PlotModel, ...).
   library/
@@ -97,7 +97,7 @@ Events follow a fixed vocabulary — read "Designing TAVI events" in
 ## Testing conventions
 
 - Tests mirror `src/` layout under `tests/unit/`.
-- Pytest + `pytest-qt` (`qtbot` fixture) for widget tests.
+- Pytest + `pytest-qt` (`qtbot` fixture) for view tests.
 - Construct domain objects (`Plot`, `RawScan`, `UUID`, ...) via small
   `make_*()` helper functions at the top of each test file rather than
   hand-rolling pydantic kwargs inline — follow the existing pattern in
