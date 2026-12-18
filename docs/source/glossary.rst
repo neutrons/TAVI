@@ -83,7 +83,8 @@ See :doc:`/design/taviclasses`.
 
    TaviMetadata
       The select key-value pairs from a scan's :term:`metadata` that TAVI
-      actually uses.
+      uses to operate.  Caveat:  There is no enforcement of TaviMetadata as a pure view.
+      Current implementation may allow it to diverge from the underlying :term:`metadata`.
 
    TaviProject File
       A file that stores the state of TAVI, so a session can be saved and
