@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict
 
 from tavi.library.data.enum.preset_type import PresetType
 from tavi.library.data.enum.rebin_mode import RebinMode
+from tavi.library.data.nexus_io import NexusJsonModel
 from tavi.library.data.scan import UUID, UUIDFactory
 
 
@@ -87,7 +88,7 @@ class PlotSeries(BaseModel):
         return label
 
 
-class Plot(BaseModel):
+class Plot(NexusJsonModel, BaseModel):
     """Composition of one or more PlotSeries displayed together. Holds no data itself, only pointers to it."""
 
     uuid: UUID = UUIDFactory()
