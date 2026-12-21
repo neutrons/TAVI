@@ -50,7 +50,7 @@ The ``TaviProjectModel`` then holds and manages ``TaviData``.
 Rules Regarding State:
 
 * **Existence.** A domain object only exists once stored in ``TaviData`` and is identified by ``UUID``.
-* **Usage.** State may be inspected from many locations. Changes to state only occur through a model.
+* **Usage.** State and handles to state are inspected and changed only by models.
 * **Reaction.** Changes to state are announced with an event
   (``Add*``, ``Remove*``, ``Sync*``, ...). Consumers react to the announcement.
 
