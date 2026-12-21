@@ -12,6 +12,7 @@ review and adhere to these guidelines when contributing to the project.
 .. toctree::
    :maxdepth: 1
 
+   overview
    taviclasses
    cfsignatures
    tavifields
