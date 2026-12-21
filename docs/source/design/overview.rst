@@ -8,7 +8,7 @@ Overview
 
     flowchart TB
         subgraph Frontend
-            View <-->|signals / callbacks| Presenter
+            View <-->|"signals / callbacks"| Presenter
         end
         Presenter -->|request via model Proxy| Models
         Models <-->|events| Broker[EventBroker]
