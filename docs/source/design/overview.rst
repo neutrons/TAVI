@@ -17,25 +17,15 @@ Overview
         Models --> Library
         Library -->|ingests| Files[(Experiment files)]
 
-
-.. _design__library:
-
-Library
-=======
-
-``tavi.library`` implements the logical and scientific operations required for Triple Axis Data analytics.
-
-The library should function independent of the greater TAVI structure for the purposes of scripting.
-Imports from other areas of TAVI are discouraged to maintain independent function; however,
-some exceptions are allowed for common functionality that is not itself dependent on the greater TAVI structure.
-
-Further reading:
-
-* :doc:`tavi_library`: the triple-axis stack and resolution classes
-* :doc:`process_data` and :doc:`histogram`: derived-scan operations
-* :ref:`TAS <triple_axis>`, :ref:`Experiment <experiment>`, :ref:`UB algorithm <ub_algorithm>`,
-  :ref:`resolution <resolution>`, :ref:`fit package <fit_package>`, :ref:`group fit <group_fit>`
-* :ref:`cfsignatures`: generated API listing
+TAVI's overall structure is demonstrated in the above diagram.
+Most design considerations revolve around the management and use of State, ``TaviData``.
+Application State acts as the source of truth for the application.
+Control of and adherence to that State maintain its integrity and application coherence, respectively.
+Any given component of TAVI can be described by the ways in which it interacts with State.
+For example, a View's purpose is interfacing data with the user, so it may only reflect the contents of State.
+As a contrasting example, a Model's purpose is owning and orchestrating State, so it may modify and declare State.
+Each following section describes a component and its purpose within TAVI's structure.
+Each section also includes links to other documentation for further reading if more details than a summary are required.
 
 
 .. _design__state:
@@ -48,18 +38,19 @@ A central ``TaviData`` (``tavi.library.data.tavi_data``) functions as the overal
 The ``TaviProjectModel`` then holds and manages ``TaviData``.
 
 Rules Regarding State:
-
-* **Existence.** A domain object only exists once stored in ``TaviData`` and is identified by ``UUID``.
-* **Usage.** State and handles to state are inspected and changed only by models.
-* **Reaction.** Changes to state are announced with an event
-  (``Add*``, ``Remove*``, ``Sync*``, ...). Consumers react to the announcement.
+ * **Existence.** A domain object only exists once stored in ``TaviData`` and is identified by ``UUID``.
+ * **Usage.** State and handles to state are inspected and changed only by models.
+ * **Reaction.** Changes to state are announced with an event (``Add*``, ``Remove*``, ``Sync*``, ...). Consumers react to the announcement.
 
 Further reading:
+ * :ref:`Taviclasses`: models and what each owns
+ * :doc:`frontend/plot_data_model`: why a ``Plot`` references scans and never copies them
+ * :doc:`recovery_service`: what happens to state when an operation fails
+ * :ref:`user_settings`: application settings, which are kept apart from project state
 
-* :ref:`Taviclasses`: models and what each owns
-* :doc:`frontend/plot_data_model`: why a ``Plot`` references scans and never copies them
-* :doc:`recovery_service`: what happens to state when an operation fails
-* :ref:`user_settings`: application settings, which are kept apart from project state
+Connections:
+ - This is **owned** by Models or a user script as TaviData.
+ - This is **read** by the Library
 
 
 .. _design__models:
@@ -73,9 +64,35 @@ Models handle the bookkeeping necessary to integrate library utilities into the 
 Model interaction is primarily handled via proxy to support multithreading (explained further in :ref:`design__threading`).
 
 Further reading:
+ * :ref:`Taviclasses`: model catalog, startup sequence and loading walkthrough
+ * :doc:`frontend/plot_data_model`, :doc:`frontend/fit_data_model`, :doc:`frontend/filter_model`
 
-* :ref:`Taviclasses`: model catalog, startup sequence and loading walkthrough
-* :doc:`frontend/plot_data_model`, :doc:`frontend/fit_data_model`, :doc:`frontend/filter_model`
+Connections:
+ - This **owns** State
+ - This **orchestrates** State transformation
+
+
+.. _design__library:
+
+Library
+=======
+
+``tavi.library`` implements the logical and scientific operations required for Triple Axis Data analytics.
+
+The library should function independent of the greater TAVI structure for the purposes of scripting.
+Imports from other areas of TAVI are discouraged to maintain independent function; however,
+some exceptions are allowed for common functionality that is not itself dependent on the greater TAVI structure.
+
+Further reading:
+ * :doc:`tavi_library`: the triple-axis stack and resolution classes
+ * :doc:`process_data` and :doc:`histogram`: derived-scan operations
+ * :ref:`TAS <triple_axis>`, :ref:`Experiment <experiment>`, :ref:`UB algorithm <ub_algorithm>`,
+  :ref:`resolution <resolution>`, :ref:`fit package <fit_package>`, :ref:`group fit <group_fit>`
+ * :ref:`cfsignatures`: generated API listing
+
+Connections:
+ - This **reads** State
+ - This **creates** data products
 
 
 .. _design__events:
@@ -94,11 +111,13 @@ Each event is one prime operation described in domain terms.
 When a model performs an operation, an event is published to announce the operation and allow other components to react accordingly.
 
 Further reading:
+ * :doc:`../guides/event_broker`: API, the :ref:`event lexicon <event_lexicon>`, and the event catalog
+ * :doc:`frontend/visualization_flow`: a full chain, from tree selection to rendered plot, with diagrams
+ * :doc:`frontend/project_view`: model-to-view updates driven by ``AddRawScanEvent``
+ * :doc:`recovery_service`: how errors are carried as events
 
-* :doc:`../guides/event_broker`: API, the :ref:`event lexicon <event_lexicon>`, and the event catalog
-* :doc:`frontend/visualization_flow`: a full chain, from tree selection to rendered plot, with diagrams
-* :doc:`frontend/project_view`: model-to-view updates driven by ``AddRawScanEvent``
-* :doc:`recovery_service`: how errors are carried as events
+Connections:
+ - This **communicates** operations
 
 
 .. _design__schema:
@@ -112,17 +131,16 @@ Domain data (``RawScan``, ``ProcessedScan``, ``Plot``, ``FitEntry``,
 ``tavi.meta.event.type`` is a pydantic model.
 
 Guidelines:
-
-* Validate at the boundary. Validate a set of values when it becomes a schema object
-  (file ingest, user input, event construction), so code downstream can trust the values.
-* Prefer ``model_copy(update={...})`` to mutating a model in place. Events are deep
-  copied on publish, so a schema object may safely travel inside an event.
+ * Validate at the boundary. Validate a set of values when it becomes a schema object (file ingest, user input, event construction), so code downstream can trust the values.
+ * Prefer ``model_copy(update={...})`` to mutating a model in place. Events are deep copied on publish, so a schema object may safely travel inside an event.
 
 Further reading:
+ * :ref:`tavifields`: user-editable fields and where each is validated
+ * :doc:`frontend/plot_data_model`: the ``Plot`` schema and its rules
+ * :ref:`cfsignatures`: field-level reference for the data classes
 
-* :ref:`tavifields`: user-editable fields and where each is validated
-* :doc:`frontend/plot_data_model`: the ``Plot`` schema and its rules
-* :ref:`cfsignatures`: field-level reference for the data classes
+Connections:
+ - This **validates** data operations
 
 
 .. _design__frontend_overview:
@@ -144,13 +162,16 @@ A view references the user visible and interactable components of TAVI.
 The current view implementation uses **qtpy** on Qt 5.
 
 Guidelines:
-
-* contains layout and Qt widgets only, with no business logic and no access to models
-* prefers base types, but can use domain types for convenience
-* exposes user actions as signals or callbacks for presenter connections
+ * contains layout and Qt widgets only, with no business logic and no access to models
+ * prefers base types, but can use domain types for convenience
+ * exposes user actions as signals or callbacks for presenter connections
 
 Further reading: :doc:`frontend/data_file_view`, :doc:`frontend/project_view`,
 :doc:`frontend/group_fit_flow`, :ref:`tavifields`.
+
+Connections:
+ - This **demonstrates** state to a user
+ - This **declares** user action toward the program
 
 Presenter
 ---------
@@ -161,6 +182,12 @@ Backend interaction is performed via Events or calls to the proxy of its associa
 
 Further reading: :doc:`frontend/visualization_flow`, :doc:`frontend/group_fit_flow`,
 :ref:`Taviclasses`.
+
+Connections:
+ - This **receives** user action from the View
+ - This **provides** user intention to the Model
+ - This **receives** notice of state modification from the Model
+ - This **provides** notice of state modification to the View
 
 
 .. _design__threading:
@@ -177,7 +204,6 @@ Details here matter because mistakes may flood the log in a best case and outrig
   (``tavi.meta.multithreading``).
 
 Messaging threading side effects:
-
 * Since only the GUI thread may touch ``QWidget`` objects, presenters interacting
   with a view only interact with the view via Qt signal emissions or methods that
   produce a Qt signal emission to produce a change.
