@@ -21,7 +21,7 @@ TAVI's overall structure is demonstrated in the above diagram.
 Most design considerations revolve around the management and use of State, ``TaviData``.
 Application State acts as the source of truth for the application.
 Control of and adherence to that State maintain its integrity and application coherence, respectively.
-Each component either operates as a set of declarative functions, orchestrates data between components, or facilitates the prior two purposes as a meta construct.
+Each component either operates as a set of declarative functions (Function), orchestrates data between components (Orchestrate), or facilitates the prior two purposes as a meta construct (Facilitate).
 For example, the library and view are each declarative components processing data or user input, respectively.
 The model and presenter then operate as orchestrators mapping declarations to the State.
 Each following section describes a component and its purpose within TAVI's structure.
@@ -32,6 +32,8 @@ Each section also includes links to other documentation for further reading if m
 
 State
 =====
+
+Type: Facilitate
 
 TAVI centralizes state to maintain a single source of truth in processing and visualization.
 A central ``TaviData`` (``tavi.library.data.tavi_data``) functions as the overall current state of TAVI.
@@ -58,6 +60,8 @@ Connections:
 Models
 ======
 
+Type: Orchestrate
+
 Models operate on state using the library to produce usable information.
 Models manage the state relevant to the operation of the model (e.g. greater project model and ``TaviData``, filter model and filter subset, etc.).
 Models handle the bookkeeping necessary to integrate library utilities into the greater architecture of TAVI.
@@ -76,6 +80,8 @@ Connections:
 
 Library
 =======
+
+Type: Function
 
 ``tavi.library`` implements the logical and scientific operations required for Triple Axis Data analytics.
 
@@ -99,6 +105,8 @@ Connections:
 
 Event System
 ============
+
+Type: Facilitate
 
 The ``EventBroker`` singleton (``tavi.meta.event.event_broker``) handles operation announcements as events.
 Components ``register`` a handler for an event type and ``publish`` events.
@@ -125,6 +133,8 @@ Connections:
 Schema Management
 =================
 
+Type: Facilitate
+
 Information is structured and validated as typed schemas, currently implemented with **pydantic**.
 Domain data (``RawScan``, ``ProcessedScan``, ``Plot``, ``FitEntry``,
 ``TaviData``, ...) lives in ``tavi.library.data``, and every event in
@@ -148,6 +158,8 @@ Connections:
 Frontend
 ========
 
+Type: Function, Orchestrate
+
 The frontend (``tavi.frontend``) holds all components associated with user interaction.
 A *widget* in the TAVI sense refers to the combination of
 the visible components of a feature (view) and operational components of a feature (presenter).
@@ -157,6 +169,8 @@ Further reading: :ref:`design__frontend` for the per-feature pages.
 
 View
 ----
+
+Type: Function
 
 A view references the user visible and interactable components of TAVI.
 The current view implementation uses **qtpy** on Qt 5.
@@ -176,6 +190,8 @@ Connections:
 Presenter
 ---------
 
+Type: Orchestrate
+
 Presenters handle interaction between the frontend and backend.
 View interaction is performed via Qt signals or callbacks in the current implementation's case.
 Backend interaction is performed via Events or calls to the proxy of its associated model.
@@ -194,6 +210,8 @@ Connections:
 
 Threading
 =========
+
+Type: Facilitate
 
 TAVI runs on two kinds of thread.
 Details here matter because mistakes may flood the log in a best case and outright crash the program in the worst case.
@@ -236,6 +254,8 @@ Further reading:
 
 Experiment Data Ingestion
 =========================
+
+Type: Function
 
 Experiment files become ``RawScan`` objects in ``TaviData`` through one pipeline:
 
