@@ -21,9 +21,9 @@ TAVI's overall structure is demonstrated in the above diagram.
 Most design considerations revolve around the management and use of State, ``TaviData``.
 Application State acts as the source of truth for the application.
 Control of and adherence to that State maintain its integrity and application coherence, respectively.
-Any given component of TAVI can be described by the ways in which it interacts with State.
-For example, a View's purpose is interfacing data with the user, so it may only reflect the contents of State.
-As a contrasting example, a Model's purpose is owning and orchestrating State, so it may modify and declare State.
+Each component either operates as a set of declarative functions, orchestrates data between components, or facilitates the prior two purposes as a meta construct.
+For example, the library and view are each declarative components processing data or user input, respectively.
+The model and presenter then operate as orchestrators mapping declarations to the State.
 Each following section describes a component and its purpose within TAVI's structure.
 Each section also includes links to other documentation for further reading if more details than a summary are required.
 
