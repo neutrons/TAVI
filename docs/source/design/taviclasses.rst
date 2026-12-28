@@ -4,7 +4,7 @@ Core Classes
 #############################
 
 TAVI is organized in a Model-View-Presenter pattern. Models own state and never
-touch Qt; views own widgets and never touch domain objects; presenters wire the
+touch Qt; views own Qt widgets and never reach a model; presenters wire the
 two together and subscribe to events. Cross-layer communication goes through the
 ``EventBroker`` singleton rather than direct references — see
 :doc:`../guides/event_broker`.
@@ -12,9 +12,41 @@ two together and subscribe to events. Cross-layer communication goes through the
 Models
 ++++++
 
-``TaviProjectModel`` owns the project's data (``TaviData``) and drives loading.
-``PlotModel`` turns a focused scan into a ``Plot`` composition. ``ApplicationModel``
-handles application-level concerns such as writing error logs.
+``TaviProjectModel`` owns the project's data (``TaviData``). The other models are
+constructed with handles into it, and own only the state their feature needs.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 45 35
+
+   * - Model
+     - Responsibility
+     - State beyond ``TaviData``
+   * - ``TaviProjectModel``
+     - Loads, removes and renames items, stores what other models ask to save, and
+       routes a ``FocusEvent`` to one event per item type
+     - Applied filters, last focused items, undo history of each fit member
+   * - ``PlotModel``
+     - Turns focused scans into ``Plot`` compositions and applies field edits to the
+       staged series. See :doc:`frontend/visualization_flow`
+     - Focused plots, the stage, the "Set Title" text
+   * - ``FitModel``
+     - Fits one series, recomputes saved fits and suggests starting parameters. See
+       :doc:`frontend/fit_data_model`
+     - None
+   * - ``GroupFitModel``
+     - Fits a group of scans together and summarizes the result. See
+       :doc:`frontend/group_fit_flow`
+     - None
+   * - ``FilterModel``
+     - Saves, removes, validates and applies filters. See :doc:`frontend/filter_model`
+     - The selected and applied filters, and the keys suggested for criteria
+   * - ``CombineModel``
+     - Combines raw scans into a processed scan or histogram. See :doc:`process_data`
+     - None
+   * - ``ApplicationModel``
+     - Writes error logs
+     - None
 
 .. mermaid::
 
@@ -24,7 +56,11 @@ handles application-level concerns such as writing error logs.
     TaviData "1" --> "*" RawScan
     TaviData "1" --> "*" ProcessedScan
     TaviData "1" --> "*" Plot
-    PlotModel ..> TaviData : live handles
+    PlotModel ..> TaviData : plots, raw_scans, processed_scans
+    FitModel ..> TaviData : raw_scans, fits
+    GroupFitModel ..> TaviData : raw_scans, processed_scans
+    FilterModel ..> TaviData : filters, raw_scans
+    CombineModel ..> TaviData : whole store
 
     class TaviProjectModel{
         -Filestore filestore
@@ -33,7 +69,12 @@ handles application-level concerns such as writing error logs.
         -RawScanLoadController raw_scan_load_controller
         +get_plots_handle() dict
         +get_raw_scans_handle() dict
+        +get_tavi_data_handle() TaviData
         +load_raw_scan_from_folder(folder) ModelResponse
+        +remove_items(uuids) ModelResponse
+        +rename_item(uuid, name) ModelResponse
+        +undo_fit_member(fit_uuid, scan_uuid) ModelResponse
+        +redo_fit_member(fit_uuid, scan_uuid) ModelResponse
         +emit_sync_recent_projects()
         -_handle_focus_event(FocusEvent)
         -_handle_save_plot_event(SavePlotEvent)
@@ -63,6 +104,34 @@ handles application-level concerns such as writing error logs.
         -_handle_stage_series_event(StageSeriesEvent)
     }
 
+    class FitModel{
+        +perform_fit(FitRequest) ModelResponse
+        +sync_fit_spec(fit_uuid, scan_uuid) ModelResponse
+        +suggest_peak_params(request) ModelResponse
+        +suggest_background_params(request) ModelResponse
+    }
+
+    class GroupFitModel{
+        +perform_group_fit(GroupFitRequest) ModelResponse
+        +summarize_group_fit(request) ModelResponse
+        +suggest_peak_params(request) ModelResponse
+        +suggest_background_params(request) ModelResponse
+        +set_title(request) ModelResponse
+    }
+
+    class FilterModel{
+        +save_filter(ScanFilter) ModelResponse
+        +remove_filter(uuid) ModelResponse
+        +select_filter(uuid) ModelResponse
+        +validate_filter(ScanFilter) ModelResponse
+        +apply_filter(ScanFilter) ModelResponse
+        +clear_filter() ModelResponse
+    }
+
+    class CombineModel{
+        +combine(CombineRequest) ModelResponse
+    }
+
     class ApplicationModel{
         -FileStoreInterface filestore
         +write_error_log(message) ModelResponse
@@ -83,9 +152,8 @@ handles application-level concerns such as writing error logs.
 
 ``TaviProjectModel``, ``ApplicationModel`` and ``RawScanLoadController`` are
 singletons (``@Singleton`` from ``neutrons_standard.decorators.singleton``).
-``PlotModel`` is not — it is constructed in ``tavi.__main__`` with live handles
-into ``TaviProjectModel``'s storage, obtained via ``get_plots_handle()`` and
-``get_raw_scans_handle()``.
+The other models are not — ``tavi.__main__`` constructs each one with live handles
+into ``TaviProjectModel``'s storage, obtained via its ``get_*_handle()`` methods.
 
 .. note::
 
@@ -113,13 +181,15 @@ presenter layer owns them and passes them in through ``build_ui``.
     TaviView "1" --> "1" Plot1DView
     TaviView "1" --> "1" DataFileView
     TaviView "1" --> "1" FilterView
+    TaviView "1" --> "1" FittingView
+    TaviView "1" --> "1" CombineView
     MainMenuBar "1" --> "1" FileMenu
     ProjectView "1" --> "1" TreeViewWidget
 
     class TaviView{
         +Signal exit_requested
         +install_menu_bar(menu_bar)
-        +build_ui(project_view, plot_view, data_file_view, filter_view)
+        +build_ui(project_view, plot_view, data_file_view, fitting_view, filter_view, combine_view)
         +closeEvent(event)
         +force_close()
         +exit_message_box() bool
@@ -159,16 +229,20 @@ presenter layer owns them and passes them in through ``build_ui``.
         +clear_data()
     }
 
-``TaviView.closeEvent`` never closes the window itself. It emits
-``exit_requested`` and ignores the event, leaving the decision to the presenter,
+``GroupFitWindow`` is not part of ``build_ui``. It is a window of its own, parented to
+``TaviView`` so that it closes with the application. ``ErrorView`` is parented the same way
+and only shows dialogs.
+
+Unless ``force_close()`` was called, ``TaviView.closeEvent`` does not close the window. It
+emits ``exit_requested`` and ignores the event, leaving the decision to the presenter,
 which calls ``force_close()`` once exit is approved.
 
 Presenters
 ++++++++++
 
 ``MainPresenter`` constructs every other presenter, collects their views, and
-hands them to ``TaviView.build_ui``. Each sub-presenter derives from
-``AbstractPresenter``, which calls ``init_view()`` during construction and
+hands them to ``TaviView.build_ui``. Every sub-presenter except ``FileMenuPresenter``
+derives from ``AbstractPresenter``, which calls ``init_view()`` during construction and
 exposes the result through ``view()``.
 
 .. mermaid::
@@ -179,10 +253,18 @@ exposes the result through ``view()``.
     MainPresenter "1" --> "1" ProjectPresenter
     MainPresenter "1" --> "1" PlotterPresenter
     MainPresenter "1" --> "1" DataFilePresenter
+    MainPresenter "1" --> "1" FilterPresenter
+    MainPresenter "1" --> "1" FittingPresenter
+    MainPresenter "1" --> "1" GroupFitPresenter
+    MainPresenter "1" --> "1" CombinePresenter
     MainPresenter "1" --> "1" ErrorPresenter
     AbstractPresenter <|-- ProjectPresenter
     AbstractPresenter <|-- PlotterPresenter
     AbstractPresenter <|-- DataFilePresenter
+    AbstractPresenter <|-- FilterPresenter
+    AbstractPresenter <|-- FittingPresenter
+    AbstractPresenter <|-- GroupFitPresenter
+    AbstractPresenter <|-- CombinePresenter
     AbstractPresenter <|-- ErrorPresenter
 
     class AbstractPresenter{
@@ -254,13 +336,13 @@ hands the resulting dict to ``MainPresenter``.
         Main->>Main: Configuration() and validate
         Main->>Main: LocalFileStore()
         Main->>Model: TaviProjectModel(filestore)
-        Main->>Main: PlotModel(plots_handle, raw_scans_handle)
+        Main->>Main: Plot, Fit, GroupFit, Filter and Combine models (handles into TaviData)
         Main->>Main: ApplicationModel(filestore)
         Main->>Main: wrap each model in its Proxy
         Main->>Presenter: MainPresenter(dict_of_model)
         Presenter->>View: TaviView() and install_menu_bar()
         Presenter->>Presenter: construct sub-presenters (each creates its view)
-        Presenter->>View: build_ui(project, plot, data_file, filter)
+        Presenter->>View: build_ui(project, plot, data_file, fitting, filter, combine)
         Presenter->>Broker: publish StartApplicationEvent
         Broker->>Model: sync_on_ready
         Model->>Broker: publish SyncRecentProjectsEvent(recent_projects)
@@ -310,7 +392,7 @@ model in a class generated by :func:`tavi.meta.multithreading.proxy.Proxy`, whic
 replaces every abstract method of the model's interface with a call that:
 
 #. creates a ``Worker`` through the ``WorkerPool`` singleton (max 8 threads,
-   excess work queued),
+   excess work queued, newest first),
 #. submits it to a thread, and
 #. returns ``None`` immediately.
 
@@ -319,7 +401,10 @@ block the GUI thread. They publish events instead, which is why every model
 method's declared return type (``ModelResponse``) is consumed by the ``Worker``
 rather than by the presenter.
 
-``Worker.run`` is also the single exception-capture point for backend code: any
-exception raised on the worker thread is converted into a ``NonRecoverableError``
-carrying the captured stack trace and published as an ``ReportErrorEvent``. See
-:doc:`recovery_service`.
+``Worker.run`` captures any exception the proxied method raises, converts it into a
+``NonRecoverableError`` carrying the captured stack trace and publishes it as a
+``ReportErrorEvent``. Exceptions raised by event handlers are captured by the
+``EventBroker`` instead. See :doc:`recovery_service`.
+
+Limits of this design that are worth improving are listed under
+:ref:`design__threading` in the overview.

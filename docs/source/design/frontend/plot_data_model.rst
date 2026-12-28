@@ -10,8 +10,7 @@ scan to use for x, y, and error bars. The actual numbers are pulled from the
 referenced scan on demand, every time a render is needed.
 
 This page documents the rule, why it exists, how multiple scans are overlaid
-on one plot, and the intended path for how rebinning fits into this model
-once that feature resumes.
+on one plot, and how rebinning fits into this model.
 
 Core Rule: Plot Holds No Data
 ------------------------------
@@ -44,6 +43,12 @@ Neither class carries an ``x``, ``y``, or ``err`` array. ``PlotSeries`` is a
 pointer (``source_scan_uuid``) plus a column specification (``x_name`` /
 ``y_name`` / ``error_name`` / ``normalized_by``). ``Plot`` is nothing more
 than a named list of these pointers.
+
+.. note::
+
+   ``error_name`` is recorded but not read yet. ``resolve_series`` always computes the
+   error as ``sqrt(|y|)``, including for a rebinned scan that carries its own ``error``
+   column.
 
 ``scan_name`` is only a display label. New series hold the scan's friendly
 name in it. Plots saved while the plotter had a "Show Title" toggle hold the
@@ -102,7 +107,7 @@ Why this matters:
   list, adding a second scan to a plot is just appending a second
   ``PlotSeries`` — no special-casing required (see below).
 - **Rebin/processing becomes a scan-level concern, not a plot-level one**
-  (see `Future Direction`_).
+  (see `Rebinning`_).
 
 Resolving a Series to Arrays
 -----------------------------
@@ -121,12 +126,12 @@ method call across it:
     def resolve_series(series: PlotSeries, scans: dict[UUID, Scan]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Look up the scan this series points at and pull the x/y/err arrays named by it."""
         scan = scans[series.source_scan_uuid]
-        x_name = "_" + series.x_name if series.x_name[0].isdigit() else series.x_name
-        x = np.array(scan.data.data[x_name])
-        y = np.array(scan.data.data[series.y_name])
+        x = np.array(scan.data.data[series.x_name])
+        y = np.array(scan.data.data[_single_channel(series.plotted_y_name, scan)])
         err = np.sqrt(np.abs(y))
-        if series.normalized_by is not None:
-            channel_data = np.array(scan.data.data[series.normalized_by])
+        normalized_by = series.plotted_normalized_by
+        if normalized_by is not None:
+            channel_data = np.array(scan.data.data[_single_channel(normalized_by, scan)])
             weight = series.normalized_by_value if series.normalized_by_value is not None else 1.0
             # Error propagation for the ratio y/channel_data, computed against the
             # pre-normalization y before it is overwritten below.
@@ -140,9 +145,10 @@ method call across it:
         return {series.source_scan_uuid: scans[series.source_scan_uuid]
                 for plot in plots for series in plot.series}
 
-The ``x_name`` fixup mirrors the loader: column names beginning with a digit are
-stored with a leading underscore so they remain attribute-accessible
-(``2theta`` becomes ``_2theta``), and the series stores the user-facing name.
+``plotted_y_name`` and ``_single_channel`` pick the one column to draw when the user
+typed a wildcard (see :doc:`visualization_flow`). Names are looked up as stored: the
+loader gives a column beginning with a digit a leading underscore (``2theta`` becomes
+``_2theta``), and the series holds that name too.
 
 Whichever model actually owns scan storage — ``PlotModel`` (focusing raw
 scans or fitted series, and syncing after ``update_fields`` or a removal) or
@@ -278,30 +284,17 @@ different ``source_scan_uuid``. Nothing about ``Plot`` changes:
     # same axes.
     view.render_plots_signal.emit([(*resolve_series(s, scans), s) for s in plot.series])
 
-Future Direction
-------------------
+Rebinning
+---------
 
-The rebin controls in ``Plot1DView`` are currently disabled — rebinning
-mutated ``x``/``y``/``err`` directly inside ``PlotModel.update_fields``
-before ``Plot`` stopped owning data, and that path was removed rather than
-carried forward half-adapted. Deciding what "rebin" means in a world of
-scan-referencing plots is still open, but the shape of the answer is already
-implied by the model:
+**Rebinning does not touch a** ``Plot`` **or** ``PlotSeries``. **It produces a new scan for a
+series to point at.**
 
-**A rebin operation must not reach into ``Plot`` or ``PlotSeries`` — it
-must produce a new scan for a ``PlotSeries`` to point at.**
-
-Concretely: rebinning ``x``/``y``/``err`` from a source scan should create
-a **``ProcessedScan``** — a scan-shaped object carrying the *rebinned*
-columns, keyed by its own fresh ``UUID`` and recording the scan(s) it was
-derived from (the existing ``Provenance.contributing_scans: dict[UUID, int]``
-field already anticipates exactly this — a derived scan mapping back to one
-or more contributing source uuids). ``ProcessedScan`` would sit in the same
-role ``RawScan`` does today: immutable once produced, stored in a
-scan-lookup dict keyed by uuid, and resolvable by ``resolve_series`` without
-any change to that function — ``resolve_series``/``FocusPlotEvent.scans``
-are already typed as ``Scan``, not ``RawScan``, precisely so a
-``ProcessedScan`` slots in without touching either.
+The Combine tab rebins one or more raw scans into a ``ProcessedScan``: a scan holding
+the *rebinned* columns, with its own ``UUID``, that records the scans it came from in
+``prov.contributing_scans``. It is stored in ``TaviData.processed_scans`` and focused like
+any other scan, so ``resolve_series`` reads it without special handling. The raw scans
+are never changed. See :doc:`../process_data`.
 
 .. mermaid::
 
@@ -318,36 +311,9 @@ are already typed as ``Scan``, not ``RawScan``, precisely so a
             +ScanData data
             +Provenance prov
         }
-        PlotSeries "1" --> "1" RawScan : points at (today)
-        PlotSeries "1" --> "1" ProcessedScan : points at (after rebin)
+        PlotSeries "1" --> "1" RawScan : points at
+        PlotSeries "1" --> "1" ProcessedScan : or points at
         ProcessedScan "1" --> "1..*" RawScan : derived from (prov.contributing_scans)
-
-Sketch of the intended flow, once implemented:
-
-.. code-block:: python
-
-    # Not yet implemented — illustrates the intended shape of the feature.
-    processed = rebin_tolerance(raw_scan, tolerance=0.02)
-
-    assert isinstance(processed, ProcessedScan)
-    assert processed.uuid != raw_scan.uuid
-    assert raw_scan.uuid in processed.prov.contributing_scans
-
-    # The PlotSeries is repointed at the processed scan — its column names
-    # stay the same, only the referenced scan changes.
-    rebinned_series = series.model_copy(update={"source_scan_uuid": processed.uuid})
-    assert rebinned_series.source_scan_uuid == processed.uuid
-
-    x, y, err = resolve_series(rebinned_series, {processed.uuid: processed})  # reads `processed`, not `raw_scan`
-
-Under this design, "undo rebin" is just repointing the ``PlotSeries`` back
-at the original ``source_scan_uuid`` — no data needs to be restored, because
-the raw scan was never mutated in the first place.
-
-The append case of this is already built: ``AppendOp`` produces a
-``ProcessedScan`` from several origin scans laid end to end
-(see :doc:`../process_data`). Rebin has the same shape — another ``ProcessOps``
-subclass — and remains open.
 
 Key Design Decisions
 -----------------------
@@ -384,6 +350,5 @@ Rebin output is a scan, not a plot mutation
 
 Keeping ``Plot`` data-free only holds up if every transformation of the
 underlying numbers (rebin included) is modeled as "produce a new scan,
-point at it" rather than "give the plot new arrays." This is why rebin was
-paused rather than re-wired directly onto ``PlotSeries`` when ``Plot`` lost
-its arrays.
+point at it" rather than "give the plot new arrays." This is why rebinning
+moved from the plotter to the Combine tab when ``Plot`` lost its arrays.

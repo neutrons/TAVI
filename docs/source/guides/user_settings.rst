@@ -4,9 +4,10 @@
 User Settings
 ++++++++++++++
 
-TAVI keeps two separate files under the user's application home directory
+TAVI keeps two separate settings files under the user's application home directory
 (``Config["user.application.home"]``, ``~/.TAVI/`` by default). They are managed
-by different mechanisms and should not be confused.
+by different mechanisms and should not be confused. TAVI also writes `Other files`_
+there.
 
 ``settings.yaml`` — application state
 =====================================
@@ -109,6 +110,17 @@ Behaviour
 
    The shipped template still points ``help_url`` at the
    ``python_project_template`` README rather than at TAVI's documentation.
+
+Other files
+===========
+
+``last_experiment_folder.txt``
+    The folder last opened with *Load Experiment Folder*, where that dialog opens
+    next time. Written by ``FileMenuPresenter``.
+
+``<timestamp>_error.log``
+    One file per error shown to the user, with its stack trace. Written by
+    ``ApplicationModel.write_error_log``. TAVI never deletes these.
 
 Application defaults
 ====================

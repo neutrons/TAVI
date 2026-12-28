@@ -423,9 +423,8 @@ Controls are reset on clear, synced from the lead
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 - **ClearFocusEvent** — ``PlotterPresenter`` calls
-  ``reset_controls_to_defaults()``: rebin back to *No Rebin* with
-  ``0``/``2``/``0.02``, preset type back to ``NONE``, preset value back to
-  ``"1"``. It does **not** derive normalization from
+  ``reset_controls_to_defaults()``: preset type back to ``NONE``, preset channel
+  cleared, preset value back to ``"1"``. It does **not** derive normalization from
   ``scan.tavimeta.normalization``.
 - **FocusRawScanEvent** / **FocusProcessedScanEvent** — the axis and preset
   channel dropdowns are offered the first focused scan's columns. Only the

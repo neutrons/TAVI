@@ -25,9 +25,8 @@ The conversion between energy in meV and wavevector in :math:`\AA^{-1}` is
 implemented by :func:`tavi.library.experiment.utilities.SE2K`.
 
 Most TAS experiments are run with one of the two energies held fixed. That choice
-is modelled by :class:`tavi.library.experiment.enum.FixedEnergyMode`
-(``FIX_Ei`` / ``FIX_Ef``); ``Experiment.get_ei_ef`` maps a measured energy
-transfer back onto the :math:`(E_i, E_f)` pair using the mode's fixed energy.
+is not configured in TAVI: each ``DataPoint`` takes its :math:`(E_i, E_f)` pair from
+the energy columns of the scan it was measured in.
 
 Scattering triangle
 ===================

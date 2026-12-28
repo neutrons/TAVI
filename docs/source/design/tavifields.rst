@@ -10,8 +10,7 @@ come from, and where each is validated.
 Plotter Controls
 ================
 
-The 1D Plotter panel (``Plot1DView``) is the only panel with editable fields
-today. Its controls are collected into a
+The 1D Plotter panel's (``Plot1DView``) controls are collected into a
 :class:`tavi.library.data.plot.PlotFields` snapshot by ``get_plot_fields()`` and
 passed to ``PlotModel.update_fields``. There is no "plot" button — a field
 losing focus emits ``fields_focus_changed``, which triggers the round trip.
@@ -35,42 +34,12 @@ losing focus emits ``fields_focus_changed``, which triggers the round trip.
     - ``scan.tavimeta.default_axis[1]``
     - must be a key of ``scan.data.data``
 
-.. list-table:: Rebin Fields
-  :header-rows: 1
-
-  * - Field
-    - Type
-    - Value Origin
-    - Default
-    - Validation
-  * - Rebin Mode
-    - Enum
-    - radio group -> :class:`tavi.library.data.enum.rebin_mode.RebinMode`
-      (``none`` / ``tolerance`` / ``equal_step``)
-    - ``No Rebin`` (``RebinMode.NONE``)
-    - constrained by the radio group
-  * - Rebin Start
-    - String
-    -
-    - ``"0"``
-    - not consumed yet
-  * - Rebin Stop
-    - String
-    -
-    - ``"2"``
-    - not consumed yet
-  * - Rebin Step
-    - String
-    -
-    - ``"0.02"``
-    - not consumed yet
-
 .. note::
 
-   The rebin controls are currently **disabled**. Rebinning previously mutated
-   the plotted arrays in place; that path was removed when ``Plot`` stopped
-   owning data. The intended replacement — producing a new scan for the series to
-   point at — is described in :doc:`frontend/plot_data_model`.
+   Rebinning is set up in the Combine tab, not here; see :doc:`process_data`.
+   ``PlotFields`` still declares ``rebin_mode``, ``rebin_start``, ``rebin_stop`` and
+   ``rebin_step``, but ``get_plot_fields()`` always fills them with fixed values and
+   nothing reads them.
 
 .. list-table:: Preset (Normalization) Fields
   :header-rows: 1
@@ -136,8 +105,8 @@ describe the series an edit would change:
 
 ``reset_controls_to_defaults()``
     Called by ``PlotterPresenter.handle_clear_focus`` (``ClearFocusEvent``), before
-    anything new is focused. Returns the rebin radio group and the preset
-    type/value to their defaults.
+    anything new is focused. Returns the preset type, channel and value to their
+    defaults.
 
 All four block widget signals while writing, so a programmatic sync never
 re-triggers ``fields_focus_changed`` and loops back into the model.

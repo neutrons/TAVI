@@ -108,4 +108,7 @@ Design Notes
 - **Singleton pattern** ensures a single shared controller instance.
 - **Pluggable loaders** via ``LoaderRegistry`` support extensibility.
 - **Performance optimization** via ``quick`` mode reduces redundant classification.
+- **A folder loads completely or not at all.** An unrecognized file, or one its loader
+  cannot parse, raises out of ``load_files``, so ``TaviProjectModel`` stores none of the
+  folder's scans.
 - Assumes consistent file types when ``quick=True``; misuse may lead to incorrect loader selection.

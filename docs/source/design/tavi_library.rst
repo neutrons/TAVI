@@ -20,9 +20,8 @@ The stack is organised around five classes:
   resolution calculation.
 
 - **Experiment** (``Experiment``)
-  Owns the loaded scans (``TaviData``) and a loader, tracks the fixed-energy mode
-  (``FixedEnergyMode``), and exposes the geometric quantities derived from the
-  data (two-theta, psi, peak centers).
+  Owns the loaded scans (``TaviData``) and a loader, and exposes the geometric
+  quantities derived from the data (two-theta, psi, points nearest a peak center).
 
 - **Resolution** (``Resolution``, ``CooperNathans``, ``ResolutionEllipsoid``)
   Computes the 4D resolution matrix and ``r0`` normalisation factor and
@@ -210,14 +209,10 @@ computes bisect-mode motor angles for a target ``Q`` (implemented for
 Experiment
 ----------
 
-``Experiment`` owns the scans it has loaded, records which energy is held fixed,
-and exposes the geometric quantities needed by the resolution machinery.
+``Experiment`` owns the scans it has loaded and exposes the geometric quantities needed by the resolution machinery.
 
 Constructor arguments:
 
-- ``mode`` (``FixedEnergyMode``) -- ``FixedEnergyMode.FIX_Ei`` or
-  ``FixedEnergyMode.FIX_Ef``; defaults to ``FixedEnergyMode.FIX_Ef``
-- ``fixed_energy`` (``float``) -- value of the fixed energy in meV; defaults to 0
 - ``loader`` (``AbstractLoader``) -- defaults to
   ``ORNLSpiceLoader(LocalFileStore())``
 
@@ -226,9 +221,6 @@ There is **no** ``scan`` argument. Scans are ingested afterwards with
 keyed by uuid. Every derived-quantity method dispatches on ``type(self.loader)``
 and raises ``ValueError("Loader not implemented.")`` for anything that is not an
 ``ORNLSpiceLoader``.
-
-``FixedEnergyMode`` lives in ``tavi.library.experiment.enum``. It is an ``Enum``
-with exactly two members; only enum members are accepted (raw strings are not).
 
 Methods:
 
@@ -245,15 +237,6 @@ Methods:
 
     def get_psi(q_norm: float, ei: float, ef: float) -> float
         """Angle between ki and Q (sign applied by the caller)."""
-
-    def set_fixed_energy(e: float) -> None
-        """Assign ``e`` to ``ei`` or ``ef`` based on ``mode``."""
-
-    def get_ei_ef(e: float) -> tuple[float, float]
-        """Return ``(ei, ef)`` given the complementary energy ``e``."""
-
-    def get_peak_center(scan_identifier, fit_package, model_dict) -> list[DataPoint]
-        """One DataPoint per fitted peak center."""
 
     def get_closest_to_center_data_point(scan_identifier, fit_package, model_dict) -> list[DataPoint]
         """The measured point nearest each fitted center (real motor angles)."""
@@ -291,10 +274,9 @@ Example:
 
 .. code-block:: python
 
-    from tavi.library.experiment.enum import FixedEnergyMode
     from tavi.library.experiment.experiment import Experiment
 
-    experiment = Experiment(mode=FixedEnergyMode.FIX_Ef, fixed_energy=4.8)
+    experiment = Experiment()
     experiment.load_folder("/path/to/exp1091/Datafiles")
 
 Resolution
@@ -445,15 +427,16 @@ Public methods:
     result back onto ``sample.ol.UB``.
 
 ``resolution_bar(scan_list, ...)``
-    Coherent FWHM per fitted peak per scan, plus the 4D matrices. Constructs its
+    Coherent FWHM (incoherent with ``coh_bar=False``) per fitted peak per scan, plus the
+    4D matrices. Constructs its
     own ``Resolution`` internally.
 
 ``browse(scan_list, ...)``
     Renders the scans through ``browse_scans``, optionally with resolution bars.
 
 ``browse_resolution_ellipse(scan_list, ...)``
-    Plots the :math:`(Q_\parallel, Q_\perp)` ellipse per scan, always in the
-    local :math:`Q` frame.
+    Plots the coherent and incoherent resolution ellipses per scan, in the frame and
+    plane given by ``resolution_frame`` and ``ellipse_axes``.
 
 There is **no** ``get_resolution_at_hkle`` method, and no separate
 ``calculate_resolution`` setup step. ``resolution_bar`` and

@@ -253,14 +253,26 @@ Loading Application Components
         plot_model = PlotModel(
             tavi_project_model.get_plots_handle(),
             tavi_project_model.get_raw_scans_handle(),
+            tavi_project_model.get_processed_scans_handle(),
         )
+        fit_model = FitModel(tavi_project_model.get_raw_scans_handle(), tavi_project_model.get_fits_handle())
+        group_fit_model = GroupFitModel(
+            tavi_project_model.get_raw_scans_handle(), tavi_project_model.get_processed_scans_handle()
+        )
+        filter_model = FilterModel(tavi_project_model.get_filters_handle(), tavi_project_model.get_raw_scans_handle())
+        combine_model = CombineModel(tavi_project_model.get_tavi_data_handle())
         application_model = ApplicationModel(filestore)
 
         # Wire up models through a presenter
         dict_of_model = {
             "TaviProjectProxy": TaviProjectProxy(tavi_project_model),
+            "Filestore": filestore,
             ApplicationModelInterface.__name__: ApplicationModelProxy(application_model),
             PlotModelInterface.__name__: PlotModelProxy(plot_model),
+            FitModelInterface.__name__: FitModelProxy(fit_model),
+            GroupFitModelInterface.__name__: GroupFitModelProxy(group_fit_model),
+            FilterModelInterface.__name__: FilterModelProxy(filter_model),
+            CombineModelInterface.__name__: CombineModelProxy(combine_model),
         }
 
         main_presenter = MainPresenter(dict_of_model)
@@ -271,11 +283,9 @@ Loading Application Components
 
         # Now test interactions with the initialized GUI
 
-``MainPresenter`` requires all three keys — it indexes ``model_dict`` for
-``"TaviProjectProxy"``, ``ApplicationModelInterface.__name__`` and
-``PlotModelInterface.__name__`` — so omitting one raises ``KeyError`` during
-construction. ``PlotModel`` must be built from the project model's live handles,
-which is why the ordering matters.
+``MainPresenter`` indexes ``model_dict`` for every one of these keys, so omitting one
+raises ``KeyError`` during construction. The feature models must be built from the project
+model's live handles, which is why the ordering matters.
 
 Testing File Operations
 -----------------------
