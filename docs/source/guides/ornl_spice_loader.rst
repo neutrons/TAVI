@@ -161,9 +161,8 @@ script order. ``parse_scan_values`` labels each one with
 * Fits the scan with ``model_dict`` and returns a ``list[DataPoint]`` -- one per
   fitted centre -- for the measured row nearest each centre. Multi-peak models
   therefore yield several data points from a single scan.
-* Takes ``mode`` (``FixedEnergyMode``) and ``fixed_energy`` so :math:`E_i` and
-  :math:`E_f` can be reconstructed per point. ``Experiment`` supplies both from
-  its own mode.
+* :math:`E_i` and :math:`E_f` are read per point from the scan: the ``ei`` column, or
+  ``ef`` when there is none, combined with the energy transfer column ``e``.
 * When the default x column is an angle (``s1``, ``s2``, ``omega``) the fit runs
   against :math:`\Delta q` from ``get_delta_q`` instead of the raw motor, so the
   centre is located in the same units the resolution bar is drawn in. Other

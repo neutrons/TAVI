@@ -220,6 +220,8 @@ boundary for those: it catches any exception a subscriber raises and publishes i
 as a ``ReportErrorEvent``, unchanged if it is a ``TaviError`` and wrapped in a
 ``NonRecoverableError`` otherwise. Unlike the ``Worker``, it keeps a ``TaviError``
 subtype's identity, so per-type handlers fire for errors raised in event handlers.
+Register a handler for every subtype that can be raised there: matching is by exact
+type, and an error with no handler is logged without a dialog.
 See "Subscriber Exceptions" in :doc:`event_broker`.
 
 Design Guidelines

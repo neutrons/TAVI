@@ -220,11 +220,10 @@ Resolution at a single point, in a rotated ``hkle`` frame:
 
    from tavi.library.Instrument.instrument import Instrument, InstrumentCatalog
    from tavi.library.experiment.experiment import Experiment
-   from tavi.library.experiment.enum import FixedEnergyMode
    from tavi.library.resolution.ellipsoid import ResolutionEllipsoid
    from tavi.library.resolution.resolution import Resolution, ResolutionModel
 
-   experiment = Experiment(mode=FixedEnergyMode.FIX_Ef, fixed_energy=14.503)
+   experiment = Experiment()
    experiment.load_folder("/path/to/exp1091/Datafiles")
    sample = experiment.create_sample("/path/to/UBConf/UBmatrix.dat")
    instrument = Instrument(instrument_catalog=InstrumentCatalog.HB1A4C)

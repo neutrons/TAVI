@@ -111,7 +111,9 @@ Responsibilities:
   subclass
 - Routes exceptions by exact type (``type(ex)``, no inheritance traversal)
 - Fails fast when no handler is registered: ``default_handler`` raises
-  ``RuntimeError(f"FATAL: no handler for exception found {ex}")``
+  ``RuntimeError(f"FATAL: no handler for exception found {ex}")``. The ``EventBroker``
+  catches that like any handler's exception and, because it came from handling a
+  ``ReportErrorEvent``, only logs it. **The user sees no dialog.**
 
 Registration
 ~~~~~~~~~~~~
@@ -166,8 +168,11 @@ arrives on a worker thread, the view re-emits it as a Qt signal
 (``nonrecoverable_signal``), and the connected slot — now running on the GUI
 thread — calls ``TaviMessageBox.critical(self, "Error", str(ex))``.
 
-No handler is registered for ``RecoverableError`` yet, so one reaching the
-service today would hit ``default_handler`` and raise.
+No handler is registered for ``RecoverableError`` yet, nor for subtypes of
+``NonRecoverableError`` such as ``ReadOnlyError``. Raised in an event handler, these keep
+their type, reach ``default_handler`` and are only logged. Raised in a proxied model
+method, they do show the dialog, because the ``Worker`` wraps every exception in a plain
+``NonRecoverableError``.
 
 
 Future Recoverable Workflow Example

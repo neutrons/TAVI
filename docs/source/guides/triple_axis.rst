@@ -65,8 +65,7 @@ Method Notes
 
   The per-scan grouping is what lets the browser draw one bar per peak; a flat
   list would lose the scan boundaries.
-* For ``hkle`` frames the incoherent FWHM is computed as well and printed as
-  ``incoherent FWHM = [...]``. It is not returned or plotted yet.
+* ``coh_bar=False`` returns the incoherent FWHM in place of the coherent one.
 
 ``browse``
 ----------
@@ -87,10 +86,11 @@ Method Notes
 ``browse_resolution_ellipse``
 -----------------------------
 
-* Plots the :math:`(Q_\parallel, Q_\perp)` resolution ellipse per scan, always in
-  the local :math:`Q` frame, annotated with the coherent FWHM along axis 0
-  (parallel) and axis 1 (perpendicular). Rendering is handled by
-  ``PlotResolution.plot_resolution_ellipse``.
+* Plots the coherent and incoherent resolution ellipses per scan, in the frame given
+  by ``resolution_frame`` and the plane given by ``ellipse_axes`` (default ``(0, 1)``).
+  Rendering is handled by ``PlotResolution.plot_resolution_ellipse``.
+* In the ``"local"`` frame, pass both ``xlabel`` and ``ylabel``. Default labels exist only
+  for ``hkle`` frames, and leaving one out in the local frame raises an error.
 
 
 .. _tas_resolution_frame_arguments:
@@ -132,12 +132,21 @@ Minimal Example
 
    from tavi.library.Instrument.instrument import Instrument, InstrumentCatalog
    from tavi.library.experiment.experiment import Experiment
-   from tavi.library.experiment.enum import FixedEnergyMode
+   from tavi.library.fit import FitPackage, ModelName
    from tavi.library.tas.triple_axis import TAS
 
-   experiment = Experiment(mode=FixedEnergyMode.FIX_Ef, fixed_energy=14.503)
+   experiment = Experiment()
+   experiment.load_folder("/path/to/exp1091/Datafiles")
    sample = experiment.create_sample("/path/to/UBConf/UBmatrix.dat")
    tas = TAS(Instrument(instrument_catalog=InstrumentCatalog.HB1A4C), sample, experiment)
+
+   # The measured point nearest the fitted centre of each scan.
+   peaks = [
+       experiment.get_closest_to_center_data_point(
+           {"scan_num": i}, FitPackage.lmfit, [(ModelName.Gaussian, dict(guess=True))]
+       )[0]
+       for i in (531, 532)
+   ]
 
    # Refine the UB matrix from two indexed peaks.
    ub = tas.ub(peaks=(peaks[0], peaks[1]))

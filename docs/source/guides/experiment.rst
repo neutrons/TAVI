@@ -26,13 +26,12 @@ Primary class:
    :undoc-members:
 
 
-Fixed-Energy Mode
-=================
+Incident and Final Energy
+=========================
 
-An ``Experiment`` is created in a fixed-energy mode (fixed :math:`E_i` or fixed
-:math:`E_f`) with the corresponding energy value. That mode determines how
-``get_ei_ef`` maps a fitted energy transfer back to incident/scattered energies,
-and which energy is held constant when peaks are located.
+An ``Experiment`` has no fixed-energy setting. The energies of a ``DataPoint`` are read
+from the scan's own columns; see ``get_data_point_closest_to_center`` in
+:ref:`ornl_spice_loader`.
 
 
 Method Notes
@@ -43,23 +42,15 @@ Method Notes
 
 * Ingest a single scan file or every scan in a directory into the experiment.
 
-``get_peak_center``
--------------------
-
-* Fits the scan(s) and returns a ``list[DataPoint]`` -- one per fitted peak
-  center. Inelastic scans may yield more than one ``DataPoint``.
-* Takes a ``FitPackage`` and a ``model_dict`` (see :ref:`fit_package`).
-
 ``get_closest_to_center_data_point``
 ------------------------------------
 
-* Like ``get_peak_center``, but returns the *measured* data point nearest each
-  fitted centre rather than the fitted centre itself, so the motor angles are
-  real ones the goniometer can turn into a rotation matrix. Used by
+* Fits the scan and returns a ``list[DataPoint]`` -- for each fitted peak centre, the
+  *measured* data point nearest it. Inelastic scans may yield more than one.
+* These are measured points rather than the fitted centres themselves, so the motor
+  angles are real ones the goniometer can turn into a rotation matrix. Used by
   :ref:`TAS.resolution_bar <triple_axis>`.
-* The experiment's ``mode`` and its corresponding fixed energy are forwarded to
-  the loader, so each returned ``DataPoint`` carries a consistent
-  :math:`(E_i, E_f)` pair.
+* Takes a ``FitPackage`` and a ``model_dict`` (see :ref:`fit_package`).
 
 ``get_hkl`` / ``get_delta_q`` / ``get_two_theta`` / ``get_psi``
 ---------------------------------------------------------------
@@ -84,18 +75,17 @@ Minimal Example
 .. code-block:: python
 
    from tavi.library.experiment.experiment import Experiment
-   from tavi.library.experiment.enum import FixedEnergyMode
    from tavi.library.fit.fit import FitPackage, ModelName
 
-   experiment = Experiment(mode=FixedEnergyMode.FIX_Ef, fixed_energy=14.503)
+   experiment = Experiment()
    experiment.load_folder("/path/to/exp1091/Datafiles")
 
-   # One DataPoint per fitted peak; flatten across scans into a single list.
+   # The measured point nearest each fitted peak; flatten across scans into a single list.
    scan_list = [531, 532, 533]
    peaks = [
        dp
        for i in scan_list
-       for dp in experiment.get_peak_center(
+       for dp in experiment.get_closest_to_center_data_point(
            {"scan_num": i}, FitPackage.lmfit, [(ModelName.Gaussian, dict(guess=True))]
        )
    ]

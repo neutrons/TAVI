@@ -124,7 +124,8 @@ If the maximum depth is exceeded, ``publish`` raises:
 That ``publish`` is called from a subscriber one level up, so the error is
 caught and reported there like any other subscriber exception (see
 `Subscriber Exceptions`_); only a ``publish`` made outside any subscriber can
-raise it to its caller.
+raise it to its caller. The depth is counted across all threads, so chains running
+at the same time share the limit; see :ref:`design__threading`.
 
 This protects against patterns like:
 
@@ -372,7 +373,7 @@ Event catalog
    * - ``ClearFocusEvent``
      - ``TaviProjectModel``
      - ``PlotModel``, ``PlotterPresenter``, ``FittingPresenter``,
-       ``DataFilePresenter``
+       ``DataFilePresenter``, ``CombinePresenter``
      - Drop the old selection, stage included
    * - ``FocusRawScanEvent``
      - ``TaviProjectModel``
@@ -383,6 +384,10 @@ Event catalog
      - ``PlotModel``, ``PlotterPresenter``
      - Add processed scans; ``PlotModel`` builds preview plots. Not
        ``CombinePresenter``: a combination takes raw scans only
+   * - ``FocusHistogramEvent``
+     - ``TaviProjectModel``
+     - ``PlotterPresenter``, ``DataFilePresenter``
+     - Add 2D histograms; one is drawn as a map, alone on the canvas
    * - ``FocusPlotEvent``
      - ``TaviProjectModel``, ``PlotModel``
      - ``PlotModel``, ``PlotterPresenter``
@@ -418,7 +423,7 @@ Event catalog
      - Recompute fits for display
    * - ``SyncFitEvent``
      - ``FitModel``
-     - ``PlotterPresenter``, ``FittingPresenter``, ``FitWindowPresenter``
+     - ``PlotterPresenter``, ``FittingPresenter``
      - Computed fit curves and results
    * - ``SyncFitSpecEvent``
      - ``FitModel``
@@ -430,7 +435,7 @@ Event catalog
      - Whether a member can be undone or redone
    * - ``RestoreFitMemberEvent``
      - ``TaviProjectModel``
-     - ``FitWindowPresenter``
+     - None. Its subscriber was deprecated with the sequential fit
      - A member was undone or redone
    * - ``SyncPeakParamsEvent``, ``SyncCosineParamsEvent``,
        ``SyncBackgroundParamsEvent``
@@ -438,13 +443,30 @@ Event catalog
      - ``FittingPresenter``
      - Suggested starting parameters, one event per parameter set so two
        guesses can never half-overwrite each other's fields
+   * - ``GroupScansEvent``
+     - ``ProjectPresenter``, ``FittingPresenter``
+     - ``GroupFitPresenter``
+     - Add scans to the group a group fit runs over
+   * - ``SyncGroupFitEvent``
+     - ``GroupFitModel``
+     - ``GroupFitPresenter``
+     - Each scan's data and result from a group fit
+   * - ``SyncGroupPeakParamsEvent``, ``SyncGroupCosineParamsEvent``,
+       ``SyncGroupBackgroundParamsEvent``
+     - ``GroupFitModel``
+     - ``GroupFitPresenter``
+     - Suggested starting parameters for one scan of the group
+   * - ``SyncGroupTitlesEvent``
+     - ``GroupFitModel``
+     - ``GroupFitPresenter``
+     - The legend label of each scan in the group
    * - ``SetFitComponentsVisibleEvent``
      - ``FittingPresenter``
      - ``PlotterPresenter``
      - Show or hide fit components
    * - ``SavePlotEvent``, ``SaveFitEvent``
      - ``PlotModel``, ``FitModel``
-     - ``TaviProjectModel`` (and ``FitWindowPresenter`` for fits)
+     - ``TaviProjectModel``
      - Write into ``TaviData``
    * - ``SaveFitSummaryEvent``
      - ``GroupFitModel``
@@ -456,14 +478,14 @@ Event catalog
      - Write a processed scan into ``TaviData.processed_scans``
    * - ``AddRawScanEvent``, ``AddPlotEvent``, ``AddFitEvent``, ``AddProcessedScanEvent``
      - ``TaviProjectModel``
-     - ``ProjectPresenter``
+     - ``ProjectPresenter``, and ``FilterPresenter`` for raw scans
      - Item entered the project
    * - ``RemoveRawScanEvent``, ``RemoveProcessedScanEvent``,
        ``RemovePlotEvent``, ``RemoveFitEvent``
      - ``TaviProjectModel``
-     - ``ProjectPresenter``, and ``PlotModel``, ``PlotterPresenter`` (a drawn
-       histogram map), ``FittingPresenter``, ``FitWindowPresenter`` where they
-       hold that kind of item
+     - ``ProjectPresenter``, and ``PlotModel``, ``PlotterPresenter``,
+       ``FittingPresenter``, ``GroupFitPresenter``, ``DataFilePresenter``,
+       ``CombinePresenter``, ``FilterPresenter`` where they hold that kind of item
      - Item left the project
    * - ``AddFilterEvent``, ``RemoveFilterEvent``
      - ``FilterModel``
@@ -502,7 +524,7 @@ Event catalog
      - ``FilterPresenter``
      - Why a filter cannot be applied
    * - ``ReportErrorEvent``
-     - Models, ``WorkerPool``
+     - Models, ``Worker``, ``EventBroker``
      - ``RecoveryService``
      - Surface an error
    * - ``StartApplicationEvent``

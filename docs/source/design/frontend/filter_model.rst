@@ -178,7 +178,7 @@ that the scan had left the project.
 **Filtering conditionally clears the focus.** Someone who filters wants to stop looking at what
 the filter excludes, and the tree's selection goes with its rows, so every
 relisting checks for changes in the focus and emits a
- ``ClearFocusEvent`` if the focus would be affected. The tree drops its selection without
+``ClearFocusEvent`` if the focus would be affected. The tree drops its selection without
 publishing a ``FocusEvent`` of its own, so the chain does not re-enter itself.
 
 **Loading while filtered.** ``TaviProjectModel`` remembers the applied filters

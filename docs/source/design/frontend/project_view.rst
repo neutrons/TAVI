@@ -115,8 +115,8 @@ The Project View is implemented via ``TreeViewWidget`` and is responsible for:
 - Rendering scan entries under a ``/Raw`` root
 
 Four roots are created up front by ``_init_path`` in ``TreeViewWidget.__init__``
-— ``/Raw``, ``/Combined``, ``/Fits`` and ``/Plots``. ``Raw``, ``Plots`` and
-``Fits`` receive entries today; ``Combined`` is reserved for combined scans.
+— ``/Raw``, ``/Combined``, ``/Fits`` and ``/Plots``. A combined scan or histogram is
+added under ``/Combined`` on ``AddProcessedScanEvent`` (see :doc:`../process_data`).
 A fit is added under ``/Fits`` on ``AddFitEvent`` (see :doc:`fit_data_model`).
 
 Adding a Scan

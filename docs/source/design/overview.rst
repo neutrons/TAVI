@@ -93,7 +93,7 @@ Further reading:
  * :doc:`tavi_library`: the triple-axis stack and resolution classes
  * :doc:`process_data` and :doc:`histogram`: derived-scan operations
  * :ref:`TAS <triple_axis>`, :ref:`Experiment <experiment>`, :ref:`UB algorithm <ub_algorithm>`,
-  :ref:`resolution <resolution>`, :ref:`fit package <fit_package>`, :ref:`group fit <group_fit>`
+   :ref:`resolution <resolution>`, :ref:`fit package <fit_package>`, :ref:`group fit <group_fit>`
  * :ref:`cfsignatures`: generated API listing
 
 Connections:
@@ -222,6 +222,10 @@ Details here matter because mistakes may flood the log in a best case and outrig
   (``tavi.meta.multithreading``).
 
 Messaging threading side effects:
+
+* An event handler runs on whichever thread published the event. A presenter's
+  handler therefore runs on a worker thread when a model published the event, and on
+  the GUI thread when the chain started from a Qt slot.
 * Since only the GUI thread may touch ``QWidget`` objects, presenters interacting
   with a view only interact with the view via Qt signal emissions or methods that
   produce a Qt signal emission to produce a change.
@@ -232,8 +236,9 @@ Messaging threading side effects:
 
 **Event depth limit.** ``EventBroker.call_depth_max`` (currently **6**) caps how
 deeply publishes may nest: a handler that publishes another event goes one level
-deeper. Exceeding it raises a ``RuntimeError``, which the enclosing subscriber
-reports. The counter is a single attribute on the singleton and is not per thread,
+deeper. Exceeding it raises a ``RuntimeError``. Inside a chain the broker catches that
+and reports it; a publish made outside any handler, such as directly from a Qt slot,
+raises it to its caller. The counter is a single attribute on the singleton and is not per thread,
 so chains running at the same time on different threads add to the same count.
 
 * Raise the limit only when a legitimate new link in a chain needs it, and
@@ -248,6 +253,24 @@ Further reading:
 * :doc:`../guides/event_broker`: dispatch and recursion semantics
 * :doc:`recovery_service` and :doc:`../guides/recovery_service`: the
   worker → recovery → handler pipeline
+
+Possible improvements
+---------------------
+
+None of these has caused a problem in practice. They are listed so that they are
+considered before relying on more concurrency than TAVI uses today.
+
+* **Queued work does not run in order.** Up to 8 workers run at once. Past that,
+  requests are queued, and the most recently queued one is started first. A
+  first-in, first-out queue would keep a burst of requests in the order the user
+  made them. Even then, workers running side by side can finish in any order.
+* **Shared stores are not locked.** Models hold handles to the same ``TaviData``
+  dictionaries, and two workers may read and change them at the same time. Options
+  include a lock around each store, or a single worker for every call that changes state.
+* **The event depth count is shared by all threads.** Several chains running at once
+  can reach the limit together although none is deep by itself. If that happens to a
+  publish made directly from a Qt slot, the error escapes the slot. A count per thread
+  would measure each chain on its own.
 
 
 .. _design__ingestion:
@@ -276,3 +299,23 @@ Further reading:
 * :ref:`ORNLSpiceLoader <ornl_spice_loader>`, :doc:`../guides/loader_setup`,
   :doc:`../guides/rule_based_classifier`
 * :doc:`frontend/project_view`: how loaded scans reach the Project Browser
+
+
+.. _design__known_gaps:
+
+Known Gaps
+==========
+
+These are places where the code does not yet match this page. Treat them as work to
+do, not as patterns to copy.
+
+* **Projects cannot be saved or loaded.** ``TaviData`` lives in memory only, so closing
+  TAVI discards the session. The project file format, how older files would be
+  upgraded, and which session state belongs in the file are all undecided.
+* **The library depends on the backend for file classification.** ``ORNLSpiceLoader`` and
+  ``RawScanLoadController`` import from ``tavi.backend.classification``.
+* **Some frontend code reaches past the events and proxies.** ``FileMenuPresenter`` reads
+  and writes the last opened folder through the filestore, because a proxy call cannot
+  return a value. ``PlotterPresenter`` and ``FittingPresenter`` import the stateless
+  functions in ``tavi.backend.model.plot_resolver``, and ``main_view`` imports
+  ``help_function`` from ``tavi.backend.model.help_model``.

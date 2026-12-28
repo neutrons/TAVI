@@ -214,9 +214,6 @@ Experiment
    :members:
    :no-index:
 
-.. automodule:: tavi.library.experiment.enum
-   :members:
-
 .. automodule:: tavi.library.experiment.peak
    :members:
 
