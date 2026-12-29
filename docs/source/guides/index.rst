@@ -20,9 +20,11 @@ I want to...
 
    * - Task
      - Go to
-   * - Add a panel that shows A and changes B, where models for both exist
+   * - Add a panel that shows or changes something TAVI already keeps track of,
+       such as the selected scan or the applied filter
      - :doc:`new_widget`
-   * - Add a panel whose B is state nothing in TAVI keeps yet
+   * - Add a panel for something TAVI does not keep track of yet, such as a note on
+       each scan
      - :doc:`new_widget`, then :doc:`new_model`
    * - Add one more request to an existing model
      - :ref:`how_to_new_method`
@@ -153,14 +155,16 @@ Testing your change
 
    integration_testing
 
-Before you open a pull request, run:
+Install the git hooks once per clone:
 
 .. code-block:: bash
 
-   pixi run test
-   pixi run ruff check src
-   pixi run ruff format src
-   pixi run build-docs
+   pixi run pre-commit install --hook-type pre-commit --hook-type pre-push
+
+Linting, formatting and spelling are then checked on every commit, and the pixi
+lock file on every push. Each pull request also runs the unit and integration
+tests and builds these docs, so there is nothing to run by hand first. While you
+work, ``pixi run pytest <path>`` runs just the tests you name.
 
 Update the design page for any event flow or model you changed. New events also
 go in the :ref:`event lexicon <event_lexicon>`.
