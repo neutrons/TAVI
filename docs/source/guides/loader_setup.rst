@@ -29,75 +29,115 @@ Step 1: Create Your Loader Class
 
 Create a new Python file in ``src/tavi/library/storage/loader/`` directory. Your loader must inherit from ``AbstractLoader``.
 
-Example: Creating a loader for a hypothetical "MyFormat" scan type
+The example reads a made-up text format called "MyFormat". The first line
+identifies the format, ``key: value`` lines hold the metadata, and a table
+follows:
+
+.. code-block:: text
+
+    myformat 1
+    title: elastic line
+    x: qh
+    y: detector
+    monitor: 10000
+
+    qh   detector  monitor
+    0.9  12        10000
+    1.0  250       10000
+    1.1  15        10000
 
 .. code-block:: python
+    :caption: src/tavi/library/storage/loader/my_format_loader.py
 
     """MyFormat scan file loader."""
 
+    from pathlib import Path
     from typing import Any
 
     from tavi.library.data.enum.raw_scan_type import RawScanType
-    from tavi.library.data.scan import RawScan, Scan, ScanData, ScanMetadata, TaviMetadata
-    from tavi.library.storage.interface.file_store_interface import FileStoreInterface
+    from tavi.library.data.normalization import Normalization
+    from tavi.library.data.scan import UUID, Provenance, RawScan, ScanData, ScanMetadata, TaviMetadata
     from tavi.library.storage.loader.interface.base import AbstractLoader
+
+    _FIRST_LINE = "myformat 1"
 
 
     class MyFormatLoader(AbstractLoader):
         """Loader for MyFormat scan files."""
 
-        def __init__(self, filestore: FileStoreInterface) -> None:
-            """Initialize MyFormat loader."""
-            super().__init__(filestore)
-
-        def load(self, path: str) -> Scan:
-            """Load scan data from file."""
-            # Implement your file loading logic. AbstractLoader.generate_uuid(path)
-            # gives you a content-hash uuid for free.
-            pass
-
         def get_scan_type(self) -> RawScanType:
-            """Get scan type identifier."""
-            # Must match the enum value you add in Step 2
+            """Return the type this loader reads, which is also its key in the registry."""
             return RawScanType.MyFormat
 
         def get_score(self, path: str) -> float:
-            """
-            Score how confident this loader is for a given file.
+            """Return 1 for a file that starts with the MyFormat line, and 0 for any other."""
+            try:
+                text = self.filestore.read_text_file(path)
+            except UnicodeDecodeError:
+                # Every loader is asked about every file, including ones that are not text.
+                return 0.0
+            return 1.0 if text.startswith(_FIRST_LINE) else 0.0
 
-            Return a score between 0.0 and 1.0 where:
-            - 0.0: This loader cannot handle this file
-            - 0.1-0.5: Maybe this loader can handle it
-            - 0.51-1.0: Strongly confident this loader can handle it
-
-            The loader with the highest score will be selected.
-            """
-            # Implement your file format detection logic
-            if path.endswith('.myformat'):
-                return 1.0  # Strong match
-            return 0.0
+        def load(self, path: str) -> RawScan:
+            """Load the scan in the file at ``path``."""
+            uuid = self.generate_uuid(path)
+            return self.adapt_scan_data(
+                uuid=uuid,
+                values=self.parse_scan_values(path),
+                meta=self.parse_metadata(path),
+                tavi_meta=self.parse_tavi_metadata(path),
+                prov=Provenance(raw_file=path, contributing_scans={uuid: 1}),
+            )
 
         def parse_metadata(self, path: str) -> ScanMetadata:
-            """Parse metadata from the file."""
-            pass
+            """Return every header entry, grouped under one heading for the Data File tab."""
+            header, _ = self._sections(path)
+            return ScanMetadata(data=header, categories={"MyFormat Metadata": list(header)})
 
         def parse_tavi_metadata(self, path: str) -> TaviMetadata:
-            """Parse the TAVI-specific metadata: default axes, friendly name/path."""
-            pass
+            """Return the default axes, the name and folder shown in the tree, and the normalization."""
+            header, _ = self._sections(path)
+            return TaviMetadata(
+                default_axis=(header["x"], header["y"]),
+                friendly_name=Path(path).stem,
+                friendly_path="MyFormat",
+                normalization=Normalization(column="monitor", value=float(header["monitor"])),
+            )
 
         def parse_scan_values(self, path: str) -> ScanData:
-            """Parse scan data values from the file."""
-            pass
+            """Return the table as one list of numbers per column."""
+            _, table = self._sections(path)
+            names, *rows = [line.split() for line in table]
+            return ScanData(data={name: [float(row[i]) for row in rows] for i, name in enumerate(names)})
 
         def parse_external_metadata(self, path: str) -> dict[str, Any]:
-            """Parse any external metadata associated with the file."""
-            pass
+            """Return nothing, because MyFormat keeps everything in one file."""
+            return {}
 
         def adapt_scan_data(
-            self, meta: ScanMetadata, tavi_meta: TaviMetadata, values: ScanData
+            self, uuid: UUID, values: ScanData, meta: ScanMetadata, tavi_meta: TaviMetadata, prov: Provenance
         ) -> RawScan:
-            """Combine parsed data into a RawScan object."""
-            pass
+            """Combine the parsed parts into a RawScan."""
+            return RawScan(uuid=uuid, data=values, metadata=meta, tavimeta=tavi_meta, prov=prov)
+
+        def _sections(self, path: str) -> tuple[dict[str, str], list[str]]:
+            """Split the file into its header entries and its table lines."""
+            header_text, table_text = self.filestore.read_text_file(path).split("\n\n", 1)
+            entries = [line.split(":", 1) for line in header_text.splitlines()[1:]]
+            return {key.strip(): value.strip() for key, value in entries}, table_text.strip().splitlines()
+
+What the rest of TAVI expects from the ``RawScan`` you return:
+
+- ``default_axis`` names two columns that exist in ``data``. They are what the
+  scan is first plotted with.
+- Columns are lists of numbers, all the same length. A name that starts with a
+  digit needs a leading underscore.
+- ``metadata.categories`` lists the metadata keys under each heading in the Data
+  File tab. A key that is in no category is not shown there.
+- ``friendly_path`` is the folder in the project tree. Use ``/`` for nested
+  folders.
+- ``uuid`` comes from ``generate_uuid``, which hashes the file's text. Loading
+  the same file twice then adds it once.
 
 All eight methods above are abstract on ``LoaderInterface`` — omit one and
 Python refuses to instantiate the class. ``AbstractLoader`` supplies only
@@ -105,10 +145,10 @@ Python refuses to instantiate the class. ``AbstractLoader`` supplies only
 
 .. note::
 
-   ``ORNLSpiceLoader`` widens two of these signatures for its own use:
-   ``parse_external_metadata(file_path, ub_name)`` takes the UB filename it read
-   out of the header, and ``adapt_scan_data(uuid, values, meta, tavi_meta, prov)``
-   takes the provenance and uuid too. Since ``load()`` is the only caller, the
+   Both the example and ``ORNLSpiceLoader`` widen ``adapt_scan_data`` to take the
+   uuid and provenance too. ``ORNLSpiceLoader`` also widens
+   ``parse_external_metadata(file_path, ub_name)`` to take the UB filename it read
+   out of the header. Since ``load()`` is the only caller, the
    widening is invisible to the registry — but it does mean the interface
    signatures are a lower bound, not a guarantee.
 
@@ -193,15 +233,53 @@ Create tests to verify your loader:
 Example test:
 
 .. code-block:: python
+    :caption: tests/unit/library/storage/loader/test_my_format_loader.py
+
+    """Tests for MyFormatLoader."""
+
+    import pytest
 
     from tavi.backend.classification.raw_scan_classifier import RawScanClassifier
     from tavi.library.data.enum.raw_scan_type import RawScanType
+    from tavi.library.storage.loader.loader_registry import LoaderRegistry
+    from tavi.library.storage.loader.my_format_loader import MyFormatLoader
+    from tavi.library.storage.local_file_store import LocalFileStore
+
+    TEXT = """myformat 1
+    title: elastic line
+    x: qh
+    y: detector
+    monitor: 10000
+
+    qh   detector  monitor
+    0.9  12        10000
+    1.0  250       10000
+    """
 
 
-    def test_myformat_classification():
-        classifier = RawScanClassifier()
-        result = classifier.get_classification("path/to/file.myformat")
-        assert result == RawScanType.MyFormat
+    @pytest.fixture()
+    def scan_file(tmp_path):
+        path = tmp_path / "scan0001.myformat"
+        path.write_text(TEXT)
+        return str(path)
+
+
+    def test_load(scan_file):
+        scan = MyFormatLoader(LocalFileStore()).load(scan_file)
+
+        assert scan.data.data["detector"] == [12.0, 250.0]
+        assert scan.tavimeta.default_axis == ("qh", "detector")
+        assert scan.metadata.data["title"] == "elastic line"
+
+
+    def test_classification(scan_file):
+        LoaderRegistry().set_filestore(LocalFileStore())
+
+        assert RawScanClassifier().get_classification(scan_file) == RawScanType.MyFormat
+
+Then check it in the application: run ``pixi run tavi``, load a folder that
+holds one of your files next to a SPICE file, and confirm that both appear and
+plot.
 
 
 How Classification Works
@@ -226,7 +304,7 @@ When ``RawScanClassifier.get_classification(file_path)`` is called:
 
     # LoaderRegistry contains: [ORNLSpiceLoader, MyFormatLoader, DefaultLoader]
     # For "scan.myformat":
-    #   ORNLSpiceLoader.get_score("scan.myformat") → 0.0
+    #   ORNLSpiceLoader.get_score("scan.myformat") → 0.2 (it holds a table of numbers)
     #   MyFormatLoader.get_score("scan.myformat") → 1.0
     #   DefaultLoader.get_score("scan.myformat") → 0.0
     # Winner: MyFormatLoader
@@ -283,6 +361,27 @@ This example shows how you can:
 - Leverage rule sets for sophisticated scoring logic
 - Maintain clean separation of concerns
 
+Before You Start a Real Format
+------------------------------
+
+Some limits lie outside the loader itself:
+
+- **SPICE may claim part of your file.** Its score is the fraction of five checks
+  that pass, and three of them are general: a ``.dat`` extension, a line starting
+  with ``#``, and a table of numbers. A text format with all three scores 0.6 as
+  SPICE, so return a higher score for files you are sure of.
+- **Files over 1 MB are skipped without a message.** The limit is
+  ``library.filestore.raw.size-limit`` in
+  ``src/tavi/resources/application.yml``.
+- **One file that fails to load stops the whole folder.** Score 0 for files you
+  cannot read, rather than failing in ``load``.
+- **Binary formats need more work.** The filestore reads only UTF-8 text, and
+  ``generate_uuid`` uses it. Add a method that reads bytes to
+  ``FileStoreInterface`` and ``LocalFileStore``, and override ``generate_uuid``
+  to hash those bytes.
+- **Some geometry in** ``Experiment`` **works only with SPICE.** Other loaders get
+  "Loader not implemented." Plotting, fitting and combining do not depend on it.
+
 Troubleshooting
 ---------------
 
@@ -290,6 +389,10 @@ Troubleshooting
     - Check that `get_score()` returns a higher score than other loaders for your file type (between 0.0 and 1.0)
     - Verify your loader is registered in `LoaderRegistry.__init__()`
     - Ensure `get_scan_type()` returns the correct enum value
+
+**My files do not appear, and there is no error**
+    - Check that each file is under the size limit above
+    - An applied filter may be hiding them
 
 **RawScanType.NONE is returned**
     - All loaders returned score 0.0, or no loaders were registered

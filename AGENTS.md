@@ -127,6 +127,8 @@ Events follow a fixed vocabulary — read "Designing TAVI events" in
 ## Docs
 
 Sphinx docs live in `docs/source/`:
+- `how_to/` — step-by-step recipes for common changes (new widget, model, loader,
+  combination, peak shape, stored item); start here when adding a feature
 - `guides/` — practical how-it-works references (event broker, loaders, etc.)
 - `design/` — architectural rationale, sequence diagrams (Mermaid via
   `.. mermaid::` directive), key-decisions sections
