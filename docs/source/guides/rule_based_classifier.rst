@@ -6,6 +6,9 @@ Overview
 
 The ``RuleBasedClassifier`` is a flexible classification system that uses a set of rules to score and classify files. It's designed to determine file types or characteristics by applying multiple scoring rules and combining their results.
 
+A loader uses it to answer "is this file mine?" when no single check settles it.
+:doc:`loader_setup` covers the loader around it.
+
 Key Features:
 
 - **Rule-based scoring**: Assigns scores to files based on configurable rules
@@ -126,6 +129,26 @@ To create a custom rule set, inherit from ``RuleSet`` and register your rules. *
             # Validate that weights sum to 1.0
             self.validate()
 
+Use the rule set from your loader's ``get_score``:
+
+.. code-block:: python
+
+    class MyFormatLoader(AbstractLoader):
+        """Loader for MyFormat scan files."""
+
+        def __init__(self, filestore: FileStoreInterface) -> None:
+            """Initialize the loader with its classification rules."""
+            super().__init__(filestore)
+            self.classifier = RuleBasedClassifier(filestore)
+            self.classification_rules = MyRuleSet()
+
+        def get_score(self, path: str) -> float:
+            """Score the file against this format's rules."""
+            # The classifier is a singleton, and this loader may have been
+            # constructed with a None filestore, so rebind it on each call.
+            self.classifier.set_filestore(self.filestore)
+            return self.classifier.get_score(path, self.classification_rules)
+
 Built-in Rule Sets
 -------------------
 
@@ -157,57 +180,15 @@ Built-in Rule Sets
     Every rule swallows its own exceptions and returns ``0``, so an unreadable or
     malformed file scores low rather than raising during classification.
 
-Example: ORNL SPICE Classification
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+What Rules Can Read
+-------------------
 
-.. code-block:: python
+Rules access file properties through the ``FileStoreInterface``, which allows rules to:
 
-    from tavi.backend.classification.rule_based_classifier import RuleBasedClassifier
-    from tavi.backend.classification.rule_set.ornl_spice_rule_set import ORNLSpiceRuleSet
-    from tavi.library.storage.local_file_store import LocalFileStore
-
-    filestore = LocalFileStore()
-    classifier = RuleBasedClassifier(filestore)
-    rule_set = ORNLSpiceRuleSet()
-
-    # Score multiple files
-    files = [
-        "HB1A_exp0978_scan0001.dat",
-        "sample.txt",
-        "data.spice",
-    ]
-
-    for filepath in files:
-        score = classifier.get_score(filepath, rule_set)
-        if score > 0.5:  # Example threshold
-            print(f"{filepath} is likely an ORNL SPICE file (score: {score:.2f})")
-
-Implementation Details
-----------------------
-
-**Score Aggregation**
-    The classifier accumulates scores from all rules:
-
-    .. code-block:: python
-
-        score = 0
-        for rule in rule_set.get_rules():
-            score += rule.get_score(path, filestore) * rule_set.get_weight(rule)
-
-**File Store Integration**
-    Rules access file properties through the ``FileStoreInterface``, which allows rules to:
-
-    - Read file contents (``read_text_file``)
-    - Check file metadata — ``get_file_name``, ``get_file_ext``,
-      ``get_file_size_mb``
-    - Validate file format (``validate_file``)
-
-**Extensibility**
-    The design supports:
-
-    - Custom rules that implement any classification logic
-    - Custom rule sets with different weight configurations
-    - Weighted aggregation for fine-tuned classification
+- Read file contents (``read_text_file``)
+- Check file metadata — ``get_file_name``, ``get_file_ext``,
+  ``get_file_size_mb``
+- Validate file format (``validate_file``)
 
 Best Practices
 --------------

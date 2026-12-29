@@ -9,6 +9,8 @@ declarative API. Callers describe the models they want with ``ModelName`` enums
 and a per-model options dict, and receive a ``FitResult`` that exposes fitted
 components by prefix.
 
+To add a model to it, see :doc:`new_peak_shape`.
+
 
 Overview
 ========

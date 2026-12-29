@@ -127,7 +127,10 @@ Events follow a fixed vocabulary — read "Designing TAVI events" in
 ## Docs
 
 Sphinx docs live in `docs/source/`:
-- `guides/` — practical how-it-works references (event broker, loaders, etc.)
+- `developer.rst` — landing page for `guides/` and `design/`
+- `guides/` — recipes for common changes (`new_*.rst`, `loader_setup.rst`) beside
+  how-it-works references (event broker, fit package, etc.), grouped by topic in
+  `guides/index.rst`; start there when adding a feature
 - `design/` — architectural rationale, sequence diagrams (Mermaid via
   `.. mermaid::` directive), key-decisions sections
 
