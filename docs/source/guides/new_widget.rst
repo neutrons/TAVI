@@ -17,7 +17,7 @@ requests about B.
      P -- "proxy call" --> B["Model that owns B"]
      B -- "event about B" --> O["Every presenter that shows B"]
 
-The example is a **Match** tab. It lists the metadata of the lead staged scan
+The example is a **Match** tab. It lists the metadata of the :term:`lead`'s scan
 (A). The user picks an entry and presses a button, and the project tree then
 lists only the scans that share that value (B, the applied filter).
 

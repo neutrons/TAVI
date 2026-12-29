@@ -60,7 +60,11 @@ event means, you want two events.
 Add a model
 ===========
 
-The example keeps a short note for each scan while TAVI is open.
+The example keeps a short note for each scan. It is small so that the wiring is
+easy to see. A real note is something the user made, so it would belong in the
+:term:`project`, which holds everything the user has loaded or made; see
+:doc:`new_stored_item`. A model of its own suits state about how the user is
+working, such as the :term:`focus` and :term:`stage` that ``PlotModel`` owns.
 
 **1. Event.** Notes change one at a time, so the event carries one note.
 
@@ -115,7 +119,7 @@ The example keeps a short note for each scan while TAVI is open.
 
 
    class NoteModel(NoteModelInterface):
-       """Owns the notes. They last for the session and are not saved with the project."""
+       """Owns the notes. An example only: a real note would be stored in the project."""
 
        def __init__(self, raw_scans: dict[UUID, RawScan]) -> None:
            """Initialize with a handle into TaviData's raw scans, which this model only reads."""

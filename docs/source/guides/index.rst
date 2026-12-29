@@ -20,17 +20,16 @@ I want to...
 
    * - Task
      - Go to
-   * - Add a panel that shows or changes something TAVI already keeps track of,
-       such as the selected scan or the applied filter
+   * - Add a panel that shows or changes :term:`state` a model already owns,
+       such as the :term:`stage` or the applied :term:`filter`
      - :doc:`new_widget`
-   * - Add a panel for something TAVI does not keep track of yet, such as a note on
-       each scan
+   * - Add a panel for state that no model owns yet
      - :doc:`new_widget`, then :doc:`new_model`
    * - Add one more request to an existing model
      - :ref:`how_to_new_method`
    * - Add an event
      - :ref:`how_to_new_event`
-   * - Keep a new kind of item in the project and list it in the tree
+   * - Keep a new kind of item in the :term:`project` and list it in the tree
      - :doc:`new_stored_item`
    * - Read a raw data file that TAVI does not recognize
      - :doc:`loader_setup`
@@ -53,17 +52,28 @@ Where does my code go?
 
    * - The code...
      - Belongs in
-   * - Computes something, and would be useful in a notebook with no window open
-     - ``src/tavi/library/``
-   * - Remembers something between user actions, or decides what happens next
-     - A model in ``src/tavi/backend/model/``
-   * - Turns an event into something to display, or a click into a request
-     - A presenter in ``src/tavi/frontend/presenter/``
-   * - Lays out controls, or reads and fills them
-     - A view in ``src/tavi/frontend/view/``
+   * - Does TAVI's science or data processing on what the caller hands it: reading a
+       file format, combining, fitting, resolution, and the types these share
+     - The :term:`library`, ``src/tavi/library/``
+   * - Owns :term:`state`, or decides how it changes
+     - A :term:`model <MVP>`, in ``src/tavi/backend/model/``
+   * - Connects a view to the models: an event becomes something to display, and a
+       user action becomes a request
+     - A :term:`presenter <MVP>`, in ``src/tavi/frontend/presenter/``
+   * - Decides how the UI looks: lays out controls, or reads and fills them
+     - A :term:`view <MVP>`, in ``src/tavi/frontend/view/``
+   * - Defines a message that announces one domain operation
+     - An :term:`event`, in ``src/tavi/meta/event/type/``
 
-A useful check: a view never imports a model or the ``EventBroker``, and a
-presenter keeps uuids between events, never a ``Scan`` or a ``Plot``.
+To check your choice, look at what the code depends on:
+
+- Library code works from a script that holds its own state. It never imports a
+  model, a presenter, a view or an event.
+- A view should not import a model or the ``EventBroker``.
+- A presenter keeps UUIDs between events, never a ``Scan`` or a ``Plot``.
+
+One feature often spans several rows. A new fit is a calculation in the library,
+a request to the model that stores its result, and a widget that shows it.
 
 
 Do I call a model or publish an event?
@@ -123,8 +133,8 @@ Combining and fitting
    group_fit
 
 
-Triple-axis library
-===================
+Triple-axis calculations
+========================
 
 .. toctree::
    :maxdepth: 1

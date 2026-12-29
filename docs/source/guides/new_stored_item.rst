@@ -5,8 +5,9 @@ Keep a new kind of item in the project
 =======================================
 
 Use this for something the user creates, sees in the project tree and can
-select, rename or remove. State that only lasts for the session belongs in a
-model instead; see :doc:`new_model`.
+select, rename or remove. The :term:`project` holds everything the
+user has loaded or made. State about how the user is working, such as the
+:term:`focus`, belongs in a model of its own instead; see :doc:`new_model`.
 
 First ask whether an existing store fits. A 2D map lives in
 ``processed_scans``, and a group fit summary lives in ``fits``. Reusing a store
