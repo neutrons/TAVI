@@ -179,6 +179,7 @@ Designing TAVI events
 TAVI's events are a small vocabulary. Every event names one operation on one
 concept, so a chain of events reads like a sentence, and a subscriber can react
 to exactly the operation it cares about without knowing who else is listening.
+For the steps to add one, see :ref:`how_to_new_event`.
 
 Naming
 ~~~~~~

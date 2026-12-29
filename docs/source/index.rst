@@ -25,6 +25,4 @@ Contents
    gui
    glossary
    installation
-   how_to/index
-   design/index
-   guides/index
+   developer

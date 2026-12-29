@@ -140,5 +140,5 @@ The Cosine is the one existing case. Follow each place it appears:
 shape, consider making these places work from a list of parameter names first,
 rather than adding a third branch to each.
 
-See :doc:`../guides/fit`, :doc:`../guides/group_fit` and
+See :doc:`fit`, :doc:`group_fit` and
 :doc:`../design/frontend/fit_data_model` for the surrounding design.

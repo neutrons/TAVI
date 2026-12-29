@@ -1,5 +1,5 @@
-Setting Up a New Loader
-=======================
+Add a raw file format
+=====================
 
 The TAVI framework provides a plugin-based architecture for handling different scan file formats through the **Loader** system. This guide explains how to create and register a new loader so it gets automatically picked up by the `LoaderRegistry` and integrated into the `RawScanClassifier` flow.
 
@@ -333,33 +333,13 @@ Best Practices
    - 0.01-0.5 = uncertain
    - 0.51-1.0 = confident match
 
-Example: Real-World Implementation
------------------------------------
+Scoring With Rules
+------------------
 
-The ``ORNLSpiceLoader`` demonstrates a production-ready implementation:
-
-.. code-block:: python
-
-    class ORNLSpiceLoader(AbstractLoader):
-        """Loader for ORNL Spice format scan files."""
-
-        def __init__(self, filestore: FileStoreInterface) -> None:
-            """Initialize ORNL Spice loader with classifier."""
-            super().__init__(filestore)
-            self.classifier = RuleBasedClassifier(filestore)
-            self.classification_rules = ORNLSpiceRuleSet()
-
-        def get_score(self, file_path: str) -> float:
-            """Get score for scan using rule-based classification."""
-            # RuleBasedClassifier is a singleton, so rebind the filestore each
-            # call - this loader may have been constructed with a None filestore.
-            self.classifier.set_filestore(self.filestore)
-            return self.classifier.get_score(file_path, self.classification_rules)
-
-This example shows how you can:
-- Use helper classifiers for complex format detection
-- Leverage rule sets for sophisticated scoring logic
-- Maintain clean separation of concerns
+One check is enough for a format that names itself in its first line. For one
+that does not, combine several weak checks into a score with a
+:doc:`rule_based_classifier`. ``ORNLSpiceLoader`` does this with five rules; see
+:doc:`ornl_spice_loader` for the rest of that loader.
 
 Before You Start a Real Format
 ------------------------------

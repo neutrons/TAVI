@@ -183,7 +183,7 @@ Rules this follows, which are easy to miss:
   over safely.
 - **Do not publish from a** ``SyncStageEvent`` **handler.** After a tree
   selection it already runs near the broker's depth limit. See *Recursion
-  Guard* in :doc:`../guides/event_broker`.
+  Guard* in :doc:`event_broker`.
 - **Do not wait for a proxy call or read its result.** It returns ``None``.
   To show the outcome, subscribe to the event the model publishes.
 - **Make one call for one user action.** Two proxy calls may run at the same

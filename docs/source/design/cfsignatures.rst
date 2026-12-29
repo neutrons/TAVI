@@ -5,7 +5,7 @@ Application Programming Interface
 
 Generated function signatures and class documentation for the modules that make
 up TAVI. The narrative descriptions live in :doc:`taviclasses` and the
-:ref:`maintenance tutorials <maintainence_tutorials>`; this page is the reference
+:ref:`developer guides <maintainence_tutorials>`; this page is the reference
 listing.
 
 .. note::
