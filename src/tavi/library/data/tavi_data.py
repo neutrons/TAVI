@@ -1,13 +1,43 @@
 """TaviData module."""
 
-from typing import ClassVar
+import os
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+from typing import Any, ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+import h5py
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from tavi.library.data.enum.scan_dimension import ScanDimension
 from tavi.library.data.filter import ScanFilter
 from tavi.library.data.fit_entry import FitEntry, FitSummary
+from tavi.library.data.nexus_io import escape_name, make_group
 from tavi.library.data.plot import Plot
 from tavi.library.data.scan import UUID, HistogramData, ProcessedScan, RawScan, Scan, StoredProcessedScan
+from tavi.meta.exception.nonrecoverable.project_file_error import ProjectFileError
+
+#: The extension of a TAVI project file.
+NXSTAS_SUFFIX = ".nxstas"
+#: The project file layout this TAVI writes; a file of a later version is refused rather than misread.
+FILE_VERSION = 1
+#: The value of the root ``tavi_file`` attribute that marks an HDF5 file as a TAVI project.
+TAVI_FILE = "nxstas"
+#: The root entry holding the stores that only point at scans; every other root entry is a scan.
+PROJECT_ENTRY = "tavi_project"
+#: The stores saved under ``PROJECT_ENTRY``, in the order they are written.
+PROJECT_STORES: tuple[str, ...] = ("plots", "fits", "filters")
+
+_PROCESSED_BY_DIMENSION: dict[str, type[ProcessedScan]] = {
+    ScanDimension.ONE_D: ProcessedScan,
+    ScanDimension.TWO_D: HistogramData,
+}
+_FIT_BY_CLASS: dict[str, type[FitEntry | FitSummary]] = {cls.__name__: cls for cls in (FitEntry, FitSummary)}
+_PROJECT_READERS: dict[str, Callable[["h5py.Group"], Any]] = {
+    "plots": Plot.from_nexus,
+    "fits": lambda group: _FIT_BY_CLASS[group.attrs["tavi_class"]].from_nexus(group),
+    "filters": ScanFilter.from_nexus,
+}
 
 
 class PurgeResult(BaseModel):
@@ -117,3 +147,102 @@ class TaviData(BaseModel):
         return PurgeResult(
             raw_scans=scans, raw_scans_objects=raw_scans_objects, processed_scans=processed, plots=plots, fits=fits
         )
+
+    def save_nexus(self, path: str | os.PathLike) -> None:
+        """
+        Save the whole project to ``path`` as a NeXus ``.nxstas`` file, each item writing its own group.
+
+        The file is written beside ``path`` and moved over it only once complete, so a save that fails
+        partway leaves the previous project untouched.
+        """
+        path = Path(path)
+        partial = path.with_name(path.name + ".tmp")
+        try:
+            with h5py.File(partial, "w", track_order=True) as root:
+                self._write_nexus(root, path)
+            os.replace(partial, path)
+        except BaseException:
+            partial.unlink(missing_ok=True)
+            raise
+
+    def _write_nexus(self, root: "h5py.File", path: Path) -> None:
+        """Write the root attributes, an NXentry per scan, and the project entry holding the rest."""
+        # Imported here: the tavi package initializes the library, this module included, before it sets __version__.
+        from tavi import __version__
+
+        root.attrs["tavi_file"] = TAVI_FILE
+        root.attrs["tavi_file_version"] = FILE_VERSION
+        root.attrs["creator"] = "TAVI"
+        root.attrs["creator_version"] = __version__
+        root.attrs["file_name"] = path.name
+        root.attrs["file_time"] = datetime.now().astimezone().isoformat()
+        root.attrs["HDF5_Version"] = h5py.version.hdf5_version
+        root.attrs["h5py_version"] = h5py.version.version
+
+        stores: tuple[tuple[str, dict[UUID, Scan]], ...] = (
+            ("raw_scans", self.raw_scans),
+            ("processed_scans", self.processed_scans),
+        )
+        for store, scans in stores:
+            for uuid, scan in scans.items():
+                scan.to_nexus(make_group(root, escape_name(str(uuid)), tavi_store=store))
+        if self.raw_scans or self.processed_scans:
+            root.attrs["default"] = escape_name(str(next(iter({**self.raw_scans, **self.processed_scans}))))
+
+        project = make_group(root, PROJECT_ENTRY, NX_class="NXentry", tavi_store="project")
+        for store in PROJECT_STORES:
+            collection = make_group(project, store, NX_class="NXcollection")
+            for uuid, item in getattr(self, store).items():
+                item.to_nexus(make_group(collection, escape_name(str(uuid))))
+
+    @classmethod
+    def load_nexus(cls, path: str | os.PathLike) -> Self:
+        """Load a project that ``save_nexus`` wrote, or raise ``ProjectFileError`` if ``path`` holds none."""
+        try:
+            root = h5py.File(path, "r")
+        except OSError as error:
+            raise ProjectFileError(f"Cannot open {str(path)!r} as a TAVI project: {error}") from error
+        with root:
+            tavi_file = root.attrs.get("tavi_file")
+            if tavi_file != TAVI_FILE:
+                raise ProjectFileError(f"{str(path)!r} is an HDF5 file but not a TAVI project ({TAVI_FILE}).")
+            version = int(root.attrs.get("tavi_file_version", 0))
+            if version > FILE_VERSION:
+                raise ProjectFileError(
+                    f"{str(path)!r} was saved as project file version {version} by a newer TAVI; "
+                    f"this TAVI reads up to file version {FILE_VERSION}."
+                )
+            return cls._read_nexus(root)
+
+    @classmethod
+    def _read_nexus(cls, root: "h5py.File") -> Self:
+        """Read every scan entry, then each store of the project entry, keyed by each item's own uuid."""
+        stores: dict[str, dict[UUID, Any]] = {store: {} for store in cls.STORES}
+        for entry in root.values():
+            store = entry.attrs.get("tavi_store")
+            if store == "raw_scans":
+                scan = _read_item(entry, RawScan.from_nexus)
+            elif store == "processed_scans":
+                reader = _PROCESSED_BY_DIMENSION.get(entry.attrs.get("dimension"))
+                if reader is None:
+                    raise ProjectFileError(f"Processed scan at {entry.name} has unknown dimension.")
+                scan = _read_item(entry, reader.from_nexus)
+            else:
+                continue
+            stores[store][scan.uuid] = scan
+
+        if PROJECT_ENTRY in root:
+            for store in PROJECT_STORES:
+                for group in root[PROJECT_ENTRY].get(store, {}).values():
+                    item = _read_item(group, _PROJECT_READERS[store])
+                    stores[store][item.uuid] = item
+
+        return cls(**stores)
+
+
+def _read_item(group: "h5py.Group", reader: Callable[["h5py.Group"], Any]) -> Any:
+    """Read one item with ``reader``, reporting a broken one by where it sits in the file."""
+    try:
+        return reader(group)
+    except (KeyError, ValueError, TypeError, ValidationError) as error:
+        raise ProjectFileError(f"Cannot read the project item at {group.name}: {error}") from error

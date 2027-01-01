@@ -47,6 +47,8 @@ handles application-level concerns such as writing error logs.
         +dict~UUID,ScanFilter~ filters
         +all_scans() dict~UUID,Scan~
         +fetch_by_uuid(uuid) RawScan|ProcessedScan|Plot
+        +save_nexus(path)
+        +load_nexus(path)$ TaviData
     }
 
     class PlotModel{

@@ -5,6 +5,7 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from tavi.library.data.nexus_io import NexusJsonModel
 from tavi.library.data.plot import PlotSeries
 from tavi.library.data.scan import UUID, UUIDFactory
 
@@ -158,7 +159,7 @@ class FitMember(FitSpec):
         return self.series.source_scan_uuid
 
 
-class FitEntry(BaseModel):
+class FitEntry(NexusJsonModel, BaseModel):
     """
     A saved fit: one member per series it covers, in the order they were fit.
 
@@ -224,7 +225,7 @@ class FitSummaryPoint(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
 
-class FitSummary(BaseModel):
+class FitSummary(NexusJsonModel, BaseModel):
     """
     A saved trend of one fitted parameter against a column's per-scan average, e.g. peak center vs temperature.
 
